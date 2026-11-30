@@ -192,26 +192,19 @@ namespace winPEAS.Helpers
                     if (string.Equals(ruleSid, mySID.Key, StringComparison.OrdinalIgnoreCase))
                     {
                         string SID_name = string.IsNullOrEmpty(mySID.Value) ? mySID.Key : mySID.Value;
-
-                        if (container.ContainsKey(SID_name))
+                        if (!container.TryGetValue(SID_name, out var rights))
                         {
-                            if (container[SID_name].ContainsKey(rule.AccessControlType.ToString()))
-                            {
-                                if (!container[SID_name][rule.AccessControlType.ToString()].Contains(current_perm_str))
-                                {
-                                    container[SID_name][rule.AccessControlType.ToString()] += " " + current_perm_str;
-                                }
-                            }
-                            else
-                            {
-                                container[SID_name][rule.AccessControlType.ToString()] = current_perm_str;
-                            }
+                            rights = new Dictionary<string, string>();
+                            container[SID_name] = rights;
+                        }
+                        string accessType = rule.AccessControlType.ToString();
+                        if (rights.TryGetValue(accessType, out var existing))
+                        {
+                            if (!existing.Contains(current_perm_str))
+                                rights[accessType] = existing + " " + current_perm_str;
                         }
                         else
-                        {
-                            container[SID_name] = new Dictionary<string, string>();
-                            container[SID_name][rule.AccessControlType.ToString()] = current_perm_str;
-                        }
+                            rights[accessType] = current_perm_str;
                     }
                 }
             }
