@@ -15,6 +15,22 @@ namespace winPEAS.Tests
             AssertProductCandidate(28000, "ARM64-based", "26H1");
         }
 
+        [TestMethod]
+        public void CurrentBuildMapsProductWhenOsVersionHasNoBuildToken()
+        {
+            var basicInfo = new Dictionary<string, string>
+            {
+                { "OS Name", "Microsoft Windows 11" },
+                { "ProductName", "Windows 11" },
+                { "OS Version", "10.0.26300" },
+                { "CurrentBuild", "26300" },
+                { "System Type", "x64-based PC" }
+            };
+
+            var report = WindowsVersionVulns.GetVulnerabilityReport(basicInfo);
+            CollectionAssert.Contains(report.MatchedProducts, "Windows 11 Version 26H2 for x64-based Systems");
+        }
+
         private static void AssertProductCandidate(int build, string architecture, string version)
         {
             var basicInfo = new Dictionary<string, string>
