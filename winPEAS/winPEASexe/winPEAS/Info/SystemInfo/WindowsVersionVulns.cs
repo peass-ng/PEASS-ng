@@ -150,9 +150,8 @@ namespace winPEAS.Info.SystemInfo
 
             foreach (var candidateVariant in candidateVariants)
             {
-                if (products.TryGetValue(candidateVariant, out var exactEntries))
+                if (products.TryGetValue(candidateVariant, out var exactEntries) && matchedProducts.Add(candidateVariant))
                 {
-                    matchedProducts.Add(candidateVariant);
                     matchedEntries.AddRange(exactEntries);
                 }
             }
@@ -164,9 +163,8 @@ namespace winPEAS.Info.SystemInfo
 
             foreach (var kv in products)
             {
-                if (kv.Key.StartsWith(candidate, StringComparison.OrdinalIgnoreCase))
+                if (kv.Key.StartsWith(candidate, StringComparison.OrdinalIgnoreCase) && matchedProducts.Add(kv.Key))
                 {
-                    matchedProducts.Add(kv.Key);
                     matchedEntries.AddRange(kv.Value);
                 }
             }
@@ -286,7 +284,9 @@ namespace winPEAS.Info.SystemInfo
 
             string arch = GetArchitectureLabel(systemType);
             string servicePack = GetServicePack(osVersion);
-            int build = GetBuildNumber(osVersion);
+            int build = int.TryParse(GetValue(basicInfo, "CurrentBuild"), out var currentBuild)
+                ? currentBuild
+                : GetBuildNumber(osVersion);
             string clientVersion = GetVersionFromBuild(build);
 
             if (Contains(text, "Windows 11") && !string.IsNullOrEmpty(clientVersion))
