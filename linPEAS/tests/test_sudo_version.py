@@ -1,5 +1,6 @@
 """Bounded sudo version enumeration in a disposable Linux container."""
 
+import shlex
 import subprocess
 import tempfile
 import time
@@ -10,6 +11,44 @@ from pathlib import Path
 IMAGE = "python:3.11-bookworm"
 TRUST_HELPER = Path(__file__).resolve().parents[1] / "builder/linpeas_parts/functions/lp_trusted_version_path.sh"
 MODULE = Path(__file__).resolve().parents[1] / "builder/linpeas_parts/1_system_information/2_Sudo_version.sh"
+
+
+class SudoMailerCandidateTests(unittest.TestCase):
+    def run_candidate(self, version_fields, executable=True):
+        with tempfile.TemporaryDirectory() as temp:
+            mailer = Path(temp) / "sendmail"
+            mailer.write_text("fixture\n")
+            mailer.chmod(0o755 if executable else 0o644)
+            script = (
+                "print_2title() { :; }; print_info() { :; }; "
+                "echo_not_found() { :; }; "
+                "PATH=/nonexistent; export PATH; "
+                f". {shlex.quote(str(MODULE))}; "
+                f"sudo_mailer_candidate_check {' '.join(map(str, version_fields))} "
+                f"{shlex.quote(str(mailer))}"
+            )
+            result = subprocess.run(["sh", "-c", script], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result.stdout
+
+    def test_mailer_candidate_upstream_boundaries(self):
+        for fields, expected in (
+            ((1, 9, 4, 0), False),
+            ((1, 9, 4, 1), True),
+            ((1, 9, 17, 2), True),
+            ((1, 9, 17, 3), False),
+            ((1, 9, 18, 0), False),
+            ((1, 8, 31, 0), False),
+        ):
+            with self.subTest(fields=fields):
+                output = self.run_candidate(fields)
+                self.assertEqual("CVE-2026-35535 upstream candidate" in output, expected)
+
+    def test_mailer_must_be_executable(self):
+        self.assertNotIn(
+            "CVE-2026-35535 upstream candidate",
+            self.run_candidate((1, 9, 13, 3), executable=False),
+        )
 
 
 class SudoVersionTests(unittest.TestCase):
