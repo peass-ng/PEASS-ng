@@ -1,7 +1,7 @@
 # Title: Software Information - Control Web Panel user API
 # ID: SI_Control_Web_Panel
 # Author: HT Bot
-# Last Update: 26-11-2026
+# Last Update: 30-11-2026
 # Description: Passively identify pre-1.29 CWP installations and the privileged local user API on TCP 2302.
 # License: GNU GPL
 # Version: 1.0
@@ -9,7 +9,7 @@
 # Functions Used: lp_version_lt, print_3title, print_info
 # Global Variables: $MACPEAS, $SEARCH_IN_FOLDER, $E, $SED_RED_YELLOW
 # Initial Functions:
-# Generated Global Variables: $cwp_version, $cwp_listener, $cwp_pid, $cwp_identity, $cwp_routes, $cwp_source_cues
+# Generated Global Variables: $cwp_version, $cwp_listener, $cwp_pid, $cwp_identity, $cwp_routes, $cwp_source_cues, $cwp_markers, $cwp_marker
 # Fat linpeas: 0
 # Small linpeas: 1
 
@@ -65,11 +65,22 @@ if [ ! "$MACPEAS" ] && [ ! "$SEARCH_IN_FOLDER" ] && [ -d /usr/local/cwpsrv ]; th
   # The shipped API is commonly ionCube-encoded. Only report bounded readable
   # route and sink markers as review leads; their presence is not proof of a flaw.
   if [ -r /usr/local/cwpsrv/var/services/user_api/v1/app/routes/api.php ]; then
-    cwp_routes=$(LC_ALL=C head -c 65536 /usr/local/cwpsrv/var/services/user_api/v1/app/routes/api.php 2>/dev/null |
-      LC_ALL=C grep -aEo 'restoredatabase|newpass|valid_token|user_panel_dashboard|access_token' | sort -u | tr '\n' ' ')
+    cwp_routes=
+    cwp_source_cues=
+    cwp_markers=$(LC_ALL=C head -c 65536 /usr/local/cwpsrv/var/services/user_api/v1/app/routes/api.php 2>/dev/null |
+      LC_ALL=C grep -aEo 'restoredatabase|newpass|valid_token|user_panel_dashboard|access_token|shell_exec|authorization_code|client_id|passwd|mysql' | sort -u)
+    # The disjoint marker groups retain their individual sort order.
+    while IFS= read -r cwp_marker; do
+      case "$cwp_marker" in
+        restoredatabase|newpass|valid_token|user_panel_dashboard|access_token)
+          cwp_routes="${cwp_routes}${cwp_marker} " ;;
+        shell_exec|authorization_code|client_id|passwd|mysql)
+          cwp_source_cues="${cwp_source_cues}${cwp_marker} " ;;
+      esac
+    done <<EOF_CWP_MARKERS
+$cwp_markers
+EOF_CWP_MARKERS
     [ -n "$cwp_routes" ] && printf 'Readable API route markers (review authentication and input handling): %s\n' "$cwp_routes"
-    cwp_source_cues=$(LC_ALL=C head -c 65536 /usr/local/cwpsrv/var/services/user_api/v1/app/routes/api.php 2>/dev/null |
-      LC_ALL=C grep -aEo 'shell_exec|authorization_code|client_id|passwd|mysql' | sort -u | tr '\n' ' ')
     [ -n "$cwp_source_cues" ] && printf 'Readable API shell/SQL markers (trace request parameters to sinks): %s\n' "$cwp_source_cues"
   fi
   echo 'Loopback binding alone does not protect a root API from a compromised hosting account; no API requests were made.'
