@@ -31,6 +31,31 @@ namespace winPEAS.Tests
             CollectionAssert.Contains(report.MatchedProducts, "Windows 11 Version 26H2 for x64-based Systems");
         }
 
+        [TestMethod]
+        public void DottedOsVersionMapsProductWhenCurrentBuildIsUnavailable()
+        {
+            var basicInfo = new Dictionary<string, string>
+            {
+                { "OS Name", "Microsoft Windows 11" },
+                { "ProductName", "Windows 11" },
+                { "OS Version", "10.0.26300.1234" },
+                { "System Type", "x64-based PC" }
+            };
+
+            var report = WindowsVersionVulns.GetVulnerabilityReport(basicInfo);
+            CollectionAssert.Contains(report.MatchedProducts, "Windows 11 Version 26H2 for x64-based Systems");
+        }
+
+        [TestMethod]
+        public void HotfixLookupAcceptsCaseInsensitiveKbPrefix()
+        {
+            var basicInfo = new Dictionary<string, string> { { "Hotfixes", "KB5039227" } };
+
+            Assert.IsTrue(WindowsVersionVulns.IsHotfixInstalledOrSuperseded(basicInfo, "kb5039227"));
+            Assert.IsTrue(WindowsVersionVulns.IsHotfixInstalledOrSuperseded(basicInfo, "5039227"));
+            Assert.IsFalse(WindowsVersionVulns.IsHotfixInstalledOrSuperseded(basicInfo, "KBnot-a-number"));
+        }
+
         private static void AssertProductCandidate(int build, string architecture, string version)
         {
             var basicInfo = new Dictionary<string, string>
