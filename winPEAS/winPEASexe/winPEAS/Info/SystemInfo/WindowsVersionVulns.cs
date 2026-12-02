@@ -96,7 +96,8 @@ namespace winPEAS.Info.SystemInfo
             var definitions = LoadDefinitions();
             var installedHotfixes = GetInstalledHotfixes(basicInfo);
             var suppressed = ExpandSupersededHotfixes(installedHotfixes, definitions?.kb_supersedes);
-            return suppressed.Contains(hotfix.Replace("KB", "").Trim());
+            var match = Regex.Match(hotfix.Trim(), @"^(?:KB)?(\d+)$", RegexOptions.IgnoreCase);
+            return match.Success && suppressed.Contains(match.Groups[1].Value);
         }
 
         internal static FixedBuildIndicator GetCve202430088Indicator()
@@ -392,8 +393,14 @@ namespace winPEAS.Info.SystemInfo
 
         private static int GetBuildNumber(string osVersion)
         {
-            var match = Regex.Match(osVersion ?? "", @"Build\s+(\d+)", RegexOptions.IgnoreCase);
-            return match.Success ? int.Parse(match.Groups[1].Value) : 0;
+            string version = osVersion ?? "";
+            var match = Regex.Match(version, @"Build\s+(\d+)", RegexOptions.IgnoreCase);
+            if (!match.Success)
+            {
+                match = Regex.Match(version, @"\b\d+\.\d+\.(\d+)(?:\.\d+)?\b");
+            }
+
+            return match.Success && int.TryParse(match.Groups[1].Value, out var build) ? build : 0;
         }
 
         private static string GetServicePack(string osVersion)
