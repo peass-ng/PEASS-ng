@@ -4,11 +4,45 @@ on:
     - cron: '0 6 * * 2' # At 6am on Tuesdays
   workflow_dispatch:
 
+permissions:
+  actions: write
+
 jobs:
   delete-artifacts:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: kolpav/purge-artifacts-action@v1
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          expire-in: 1days # Set this to 0 to delete all artifacts
+      - name: Delete artifacts older than one day
+        shell: bash
+        run: |
+          set -euo pipefail
+          cutoff="$(date -u -d '1 day ago' +'%Y-%m-%dT%H:%M:%SZ')"
+          artifacts="$(mktemp)"
+          trap 'rm -f "$artifacts"' EXIT
+
+          # List first, then delete: mutating a paginated result set skips entries.
+          for attempt in 1 2 3; do
+            if gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
+              --jq '.artifacts[] | "\(.id) \(.created_at)"' > "$artifacts"; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep "$((attempt * 5))"
+          done
+
+          deleted=0
+          while read -r id created_at; do
+            if [[ "$created_at" < "$cutoff" ]]; then
+              # A brief API error must not abandon the rest of the cleanup.
+              for attempt in 1 2 3; do
+                if gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}"; then
+                  break
+                fi
+                if [ "$attempt" -eq 3 ]; then exit 1; fi
+                sleep "$((attempt * 5))"
+              done
+              deleted=$((deleted + 1))
+            fi
+          done < "$artifacts"
+          echo "Deleted $deleted artifacts older than $cutoff"
