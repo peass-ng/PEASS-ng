@@ -20,6 +20,8 @@ jobs:
         uses: actions/checkout@v5
         with:
           ref: master
+          # A PAT-authored branch update and PR emit normal pull_request events.
+          token: ${{ secrets.CODEX_FIXER_TOKEN }}
 
       - name: Setup Python
         uses: actions/setup-python@v6
@@ -49,6 +51,11 @@ jobs:
             exit 0
           fi
 
+          if [ -z "$MERGE_TOKEN" ]; then
+            echo "CODEX_FIXER_TOKEN is required to create and merge the validated bot PR."
+            exit 1
+          fi
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$branch"
@@ -58,13 +65,13 @@ jobs:
 
           pr_number="$(gh pr list --state open --head "$branch" --base master --json number --jq '.[0].number')"
           if [ -z "$pr_number" ]; then
-            gh pr create \
+            GH_TOKEN="$MERGE_TOKEN" gh pr create \
               --base master \
               --head "$branch" \
               --title "$title" \
               --body "Automated update of \`build_lists/windows_version_exploits.json\`. The generated JSON passed \`build_lists/validate_windows_version_defs.py\` before this PR was created."
           else
-            gh pr edit "$pr_number" \
+            GH_TOKEN="$MERGE_TOKEN" gh pr edit "$pr_number" \
               --title "$title" \
               --body "Automated update of \`build_lists/windows_version_exploits.json\`. The generated JSON passed \`build_lists/validate_windows_version_defs.py\` before this PR was updated."
           fi
@@ -75,39 +82,22 @@ jobs:
             exit 1
           fi
 
-          # Run the winPEAS PR-tests build for the bot branch, wait for it, and merge on
-          # success. We dispatch with github.token (this workflow has `actions: write`) and
-          # then poll the dispatched run directly, instead of relying on a cross-workflow
-          # `workflow_run` trigger: runs owned by GITHUB_TOKEN do not emit `workflow_run`
-          # events, and the auto-created `pull_request` PR-tests run for a bot-authored PR is
-          # held in `action_required`. The merge itself is done with a PAT (see below).
-          if [ -z "$MERGE_TOKEN" ]; then
-            echo "CODEX_FIXER_TOKEN (MERGE_TOKEN) is required to merge the validated bot PR."
-            exit 1
-          fi
-
-          dispatch_ts="$(date -u +%s)"
-          gh workflow run PR-tests.yml --ref "$branch"
-          echo "Dispatched PR-tests for $branch (PR #$pr_number); locating the run..."
+          # The PAT-authored PR starts the normal pull_request tests. Wait for that
+          # exact head rather than dispatching a second build while the PR run stalls.
+          head_sha="$(git rev-parse HEAD)"
+          echo "Waiting for PR-tests on $head_sha (PR #$pr_number)..."
 
           run_id=""
           for attempt in $(seq 1 18); do
-            row="$(gh run list --workflow=PR-tests.yml --branch "$branch" --event workflow_dispatch \
-              --limit 1 --json databaseId,createdAt --jq '.[0] | [.databaseId, .createdAt] | @tsv')"
-            cid="$(printf '%s' "$row" | cut -f1)"
-            cts_iso="$(printf '%s' "$row" | cut -f2)"
-            if [ -n "$cid" ]; then
-              cts="$(date -u -d "$cts_iso" +%s 2>/dev/null || echo 0)"
-              if [ "$cts" -ge "$((dispatch_ts - 60))" ]; then
-                run_id="$cid"
-                break
-              fi
-            fi
+            run_id="$(gh run list --workflow PR-tests.yml --branch "$branch" \
+              --event pull_request --commit "$head_sha" --limit 1 \
+              --json databaseId --jq '.[0].databaseId')"
+            if [ -n "$run_id" ]; then break; fi
             sleep 10
           done
 
           if [ -z "$run_id" ]; then
-            echo "Could not locate the dispatched PR-tests run."
+            echo "Could not locate the pull_request PR-tests run for $head_sha."
             exit 1
           fi
           echo "Watching PR-tests run $run_id until it completes..."

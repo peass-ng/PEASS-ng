@@ -16,11 +16,7 @@ env:
   GH_REPO: ${{ github.repository }}
 
 jobs:
-  # NOTE: The windows-definitions bot PR is built, waited on and merged inline by
-  # update_windows_version_definitions.yml (it dispatches PR-tests with github.token, polls
-  # that run, then squash-merges with the CODEX_FIXER_TOKEN PAT so the push to master triggers
-  # the release). It is intentionally NOT handled here: a github.token-dispatched run does not
-  # emit a `workflow_run` event, so a job here could never reliably fire for it.
+  # The windows-definitions bot PR is built and merged inline by its updater workflow.
 
   chack_agent_triage:
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
@@ -72,6 +68,13 @@ jobs:
             echo "No pull request found for this workflow_run; skipping."
             echo "should_run=false" >> "$GITHUB_OUTPUT"
             echo "pr_number=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ "$HEAD_BRANCH" = "bot/update-windows-version-definitions" ]; then
+            echo "Windows-definitions bot PR is handled by its updater workflow; skipping."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "pr_number=$pr_number" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
