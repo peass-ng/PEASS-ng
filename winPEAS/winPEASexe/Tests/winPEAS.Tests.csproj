@@ -111,6 +111,7 @@
     <Compile Include="AutoLogonTests.cs" />
     <Compile Include="FixedBuildIndicatorTests.cs" />
     <Compile Include="WindowsVersionVulnsTests.cs" />
+    <Compile Include="CloudFilesCve30085Tests.cs" />
     <Compile Include="HMailAndInstalledAppsTests.cs" />
     <Compile Include="LansweeperConfigMetadataTests.cs" />
     <Compile Include="IisServedRootPermissionsTests.cs" />
