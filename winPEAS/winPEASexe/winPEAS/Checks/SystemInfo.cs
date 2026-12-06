@@ -1,11 +1,13 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Diagnostics.Eventing.Reader;
 using System.IO;
 using System.Linq;
 using System.Management;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.ServiceProcess;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
@@ -36,6 +38,24 @@ namespace winPEAS.Checks
         static string badLAPS = "LAPS not installed";
         static Dictionary<string, string> _basicSystemInfo;
         static PrintSpoolerCve38028Report _spoolerReport;
+
+        internal enum CloudFilesPatchStatus
+        {
+            Unknown,
+            Fixed,
+            HotpatchUncertain,
+            BelowFixed
+        }
+
+        internal static CloudFilesPatchStatus AssessCloudFilesPatchStatus(int build, int? revision, int fixedRevision)
+        {
+            if (!revision.HasValue || revision.Value < 0) return CloudFilesPatchStatus.Unknown;
+            if (revision.Value >= fixedRevision) return CloudFilesPatchStatus.Fixed;
+            // Server 2022's June hotpatch uses a lower UBR than the cumulative update.
+            // QFE inventory cannot establish that the hotpatch is active in memory.
+            if (build == 20348 && revision.Value >= 2522) return CloudFilesPatchStatus.HotpatchUncertain;
+            return CloudFilesPatchStatus.BelowFixed;
+        }
 
         internal enum AlwaysInstallElevatedStatus
         {
@@ -106,6 +126,7 @@ namespace winPEAS.Checks
             {
                 PrintBasicSystemInfo,
                 PrintWindowsVersionVulnerabilities,
+                PrintCloudFilesCve30085,
                 PrintSpoolerCve38028,
                 PrintStorvspVsmbCves,
                 PrintUaspstorCve68839,
@@ -255,6 +276,122 @@ namespace winPEAS.Checks
                 }
 
                 Beaprint.InfoPrint("This check applies version matching with installed/superseded KB filtering.");
+            }
+            catch (Exception ex)
+            {
+                Beaprint.PrintException(ex.Message);
+            }
+        }
+
+        private static void PrintCloudFilesCve30085()
+        {
+            try
+            {
+                Beaprint.MainPrint("Cloud Files minifilter CVE-2024-30085 exposure", "T1068");
+                Beaprint.LinkPrint("https://msrc.microsoft.com/update-guide/vulnerability/CVE-2024-30085", "Microsoft advisory and security updates");
+                Beaprint.InfoPrint("Read-only assessment of the running OS build and CldFlt driver; it does not exercise the minifilter.");
+
+                // First fixed OS builds from the Microsoft CNA record:
+                // https://github.com/CVEProject/cvelistV5/blob/main/cves/2024/30xxx/CVE-2024-30085.json
+                // The driver file version is useful context, but cannot prove what is loaded.
+                var fixedBuilds = new Dictionary<int, Tuple<int, string>>
+                {
+                    { 17763, Tuple.Create(5936, "KB5039217") },
+                    { 19044, Tuple.Create(4529, "KB5039211") },
+                    { 19045, Tuple.Create(4529, "KB5039211") },
+                    { 20348, Tuple.Create(2527, "KB5039227") },
+                    { 22000, Tuple.Create(3019, "KB5039213") },
+                    { 22621, Tuple.Create(3737, "KB5039212") },
+                    { 22631, Tuple.Create(3737, "KB5039212") },
+                    { 25398, Tuple.Create(950, "KB5039236") }
+                };
+                var basicInfo = _basicSystemInfo ?? Info.SystemInfo.SystemInfo.GetBasicOSInfo();
+                string product = basicInfo != null && basicInfo.TryGetValue("ProductName", out string name) ? name ?? "unknown" : "unknown";
+                string architecture = basicInfo != null && basicInfo.TryGetValue("Architecture", out string arch) ? arch ?? "unknown" : "unknown";
+                string buildText = basicInfo != null && basicInfo.TryGetValue("CurrentBuild", out string currentBuild) ? currentBuild : "";
+                string revisionText = basicInfo != null && basicInfo.TryGetValue("UpdateBuildRevision", out string ubr) ? ubr : "";
+                Beaprint.NoColorPrint("    Product / architecture / running build: " + product + " / " + architecture + " / " + buildText + "." + revisionText);
+
+                if (!int.TryParse(buildText, out int build) ||
+                    !fixedBuilds.TryGetValue(build, out Tuple<int, string> fix) ||
+                    (build == 25398 && product.IndexOf("Server", StringComparison.OrdinalIgnoreCase) < 0))
+                {
+                    Beaprint.InfoPrint("CVE-2024-30085: no applicable fixed-build baseline for this OS branch; status unknown.");
+                    return;
+                }
+
+                Beaprint.NoColorPrint("    First fixed build / June 2024 update: " + build + "." + fix.Item1 + " / " + fix.Item2 + " (or later cumulative update)");
+                string windowsDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                string systemDirectory = Environment.Is64BitOperatingSystem && !Environment.Is64BitProcess ? "Sysnative" : "System32";
+                string driverPath = Path.Combine(windowsDirectory, systemDirectory, "drivers", "cldflt.sys");
+                bool driverPresent = File.Exists(driverPath);
+                Beaprint.NoColorPrint("    Driver: " + driverPath + " (present: " + driverPresent + ")");
+                if (driverPresent)
+                {
+                    try
+                    {
+                        Beaprint.NoColorPrint("    File version: " + FileVersionInfo.GetVersionInfo(driverPath).FileVersion);
+                        AuthenticodeHelper.Verify(driverPath, out string signatureStatus);
+                        Beaprint.NoColorPrint("    File Authenticode: " + signatureStatus + " (catalog-only signatures may not be detected)");
+                    }
+                    catch (Exception ex)
+                    {
+                        Beaprint.GrayPrint("    Driver metadata unavailable: " + ex.Message);
+                    }
+                }
+
+                bool? registered = null;
+                int? start = null;
+                try
+                {
+                    using (RegistryKey service = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\CldFlt"))
+                    {
+                        registered = service != null;
+                        if (service?.GetValue("Start") is int value) start = value;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Beaprint.GrayPrint("    CldFlt registration unavailable: " + ex.Message);
+                }
+                string serviceStatus = "unknown";
+                if (registered == true)
+                {
+                    try
+                    {
+                        using (var service = new ServiceController("CldFlt"))
+                            serviceStatus = service.Status.ToString();
+                    }
+                    catch (Exception ex)
+                    {
+                        Beaprint.GrayPrint("    CldFlt state unavailable: " + ex.Message);
+                    }
+                }
+                Beaprint.NoColorPrint("    CldFlt registered / start / state: " +
+                    (registered.HasValue ? registered.Value.ToString() : "unknown") + " / " +
+                    (start.HasValue ? start.Value.ToString() : "unknown") + " / " + serviceStatus);
+
+                int? revision = int.TryParse(revisionText, out int parsedRevision) ? (int?)parsedRevision : null;
+                CloudFilesPatchStatus patchStatus = AssessCloudFilesPatchStatus(build, revision, fix.Item1);
+                bool fixInInventory = WindowsVersionVulns.IsHotfixInstalledOrSuperseded(basicInfo, fix.Item2);
+                bool hotpatch = build == 20348 && WindowsVersionVulns.IsHotfixInstalledOrSuperseded(basicInfo, "5039330");
+                Beaprint.NoColorPrint("    Fixed KB in QFE inventory (direct/superseded): " + fixInInventory +
+                    " (absence does not prove missing patch)");
+                if (build == 20348)
+                    Beaprint.NoColorPrint("    Server 2022 KB5039330 in QFE inventory (direct/superseded): " + hotpatch +
+                        " (does not confirm active hotpatch state)");
+
+                if (patchStatus == CloudFilesPatchStatus.Unknown)
+                    Beaprint.InfoPrint("CVE-2024-30085: running UBR unavailable; patch status unknown. Verify installed updates and reboot state.");
+                else if (patchStatus == CloudFilesPatchStatus.Fixed)
+                    Beaprint.GoodPrint("CVE-2024-30085: running build is at or above the fixed baseline.");
+                else if (patchStatus == CloudFilesPatchStatus.HotpatchUncertain)
+                    Beaprint.InfoPrint("CVE-2024-30085: build is below the regular fix and may have the KB5039330 hotpatch; QFE inventory alone cannot confirm the running hotpatch state. Verify servicing state before treating it as fixed or affected.");
+                else if (driverPresent && registered == true &&
+                    ((start.HasValue && start.Value != 4) || serviceStatus == ServiceControllerStatus.Running.ToString()))
+                    Beaprint.BadPrint("Potential CVE-2024-30085 exposure: running build predates Microsoft's fix and CldFlt is available. Apply " + fix.Item2 + " or a later cumulative update and reboot; build alone does not prove exploitability.");
+                else
+                    Beaprint.InfoPrint("CVE-2024-30085: running build predates the fix, but CldFlt availability is not confirmed. Apply " + fix.Item2 + " or a later cumulative update.");
             }
             catch (Exception ex)
             {

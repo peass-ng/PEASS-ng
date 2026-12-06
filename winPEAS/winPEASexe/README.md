@@ -156,6 +156,7 @@ Once you have installed and activated it you need to:
 - **System Information**
   - [x] Basic System info information
   - [x] Use embedded definitions to flag known exploitable vulnerabilities for the running Windows version (version-based)
+  - [x] Read-only Cloud Files minifilter CVE-2024-30085 assessment (Microsoft fixed OS build and Server 2022 hotpatch baseline, `cldflt.sys` version/signature, and `CldFlt` registration/state). A driver file alone is not a vulnerability finding; ambiguous hotpatch or missing UBR remains unknown. LSA protection is reported separately.
   - [x] Passive Print Spooler CVE-2022-38028/GooseEgg exposure assessment (OS fixed build, update supersedence, Spooler state/configuration, and registry ACL)
   - [x] Passive Storage VSP/vSMB CVE-2025-59517 and CVE-2025-64673 assessment (OS/driver fixed build, update inventory, Virtual Machine Platform, `storvsp` registration, signature, and `STORVSP` device link)
   - [x] Passive UAS storage driver CVE-2026-68839 exposure assessment (product-specific fixed build, `uaspstor.sys` version/signature/hash, and `UASPStor` service registration; no SCSI requests)
