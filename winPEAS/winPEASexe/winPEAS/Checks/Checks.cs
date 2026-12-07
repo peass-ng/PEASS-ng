@@ -220,11 +220,15 @@ namespace winPEAS.Checks
                 if (arg.StartsWith("max-regex-file-size=", StringComparison.CurrentCultureIgnoreCase))
                 {
                     var parts = arg.Split('=');
-                    if (parts.Length >= 2 && !string.IsNullOrEmpty(parts[1]))
+                    if (parts.Length == 2 && int.TryParse(parts[1], out int maxRegexFileSize) && maxRegexFileSize > 0)
                     {
-                        MaxRegexFileSize = Int32.Parse(parts[1]);
+                        MaxRegexFileSize = maxRegexFileSize;
                     }
-
+                    else
+                    {
+                        Beaprint.PrintException("Please specify a positive integer for max-regex-file-size.");
+                        return;
+                    }
                 }
 
                 if (string.Equals(arg, "-lolbas", StringComparison.CurrentCultureIgnoreCase))

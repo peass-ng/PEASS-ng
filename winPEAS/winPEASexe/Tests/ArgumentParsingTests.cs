@@ -262,6 +262,19 @@ namespace winPEAS.Tests
         }
 
         [TestMethod]
+        public void MaxRegexFileSize_InvalidValues_AreRejected()
+        {
+            string[] invalidValues = { "", "0", "-1", "not-a-number", "2147483648", "1=2" };
+
+            foreach (string invalidValue in invalidValues)
+            {
+                ParseOnly("max-regex-file-size=" + invalidValue);
+                Assert.AreEqual(1000000, winPEAS.Checks.Checks.MaxRegexFileSize,
+                    "An invalid max-regex-file-size value should leave the default unchanged: " + invalidValue);
+            }
+        }
+
+        [TestMethod]
         public void VulnPackages_ArgParsed_Correctly()
         {
             ParseOnly("-vulnpackages");
