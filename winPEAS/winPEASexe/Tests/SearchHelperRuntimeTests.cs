@@ -1,10 +1,12 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using winPEAS.Checks;
+using winPEAS.Helpers;
 using winPEAS.Helpers.Search;
 
 namespace winPEAS.Tests
@@ -20,6 +22,61 @@ namespace winPEAS.Tests
             Assert.IsFalse(SearchHelper.ShouldRetainInventoryFile("ordinary.zip", ".ZIP"));
             Assert.IsTrue(SearchHelper.ShouldRetainInventoryFile("backup.ZIP", ".ZIP"));
             Assert.IsTrue(SearchHelper.ShouldRetainInventoryFile("service.exe", ".EXE"));
+        }
+
+        [TestMethod]
+        public void McAfeeSitelistSearchKeepsInventoryOrderMatchesAndDuplicates()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "winpeas-mcafee-" + Guid.NewGuid().ToString("N"));
+            string programData = Path.Combine(root, "ProgramData");
+            string programDataFile = Path.Combine(programData, "SiteList.XML");
+            string oldDrive = SearchHelper.SystemDrive;
+            var oldProgramFiles = SearchHelper.ProgramFiles;
+            var oldProgramFilesX86 = SearchHelper.ProgramFilesX86;
+            var oldDocumentsAndSettings = SearchHelper.DocumentsAndSettings;
+            var oldRootDirUsers = SearchHelper.RootDirUsers;
+            try
+            {
+                Directory.CreateDirectory(programData);
+                File.WriteAllText(programDataFile, "test");
+                SearchHelper.SystemDrive = root;
+                SearchHelper.ProgramFiles = new List<CustomFileInfo>
+                {
+                    new CustomFileInfo("SiteList.XML", ".XML", "pf-match", 0, false),
+                    new CustomFileInfo("sitelist.xml", ".xml", "pf-directory", 0, true),
+                    new CustomFileInfo("other.xml", ".xml", "pf-other", 0, false)
+                };
+                SearchHelper.ProgramFilesX86 = new List<CustomFileInfo>
+                {
+                    new CustomFileInfo("sitelist.xml", ".xml", "x86-match", 0, false)
+                };
+                SearchHelper.DocumentsAndSettings = new List<CustomFileInfo>
+                {
+                    new CustomFileInfo("sitelist.xml", ".xml", "legacy-match", 0, false)
+                };
+                SearchHelper.RootDirUsers = new List<CustomFileInfo>
+                {
+                    new CustomFileInfo("sitelist.xml", ".xml", "pf-match", 0, false)
+                };
+
+                CollectionAssert.AreEqual(
+                    new[] { "pf-match", "x86-match", programDataFile, "legacy-match", "pf-match" },
+                    SearchHelper.SearchMcAfeeSitelistFiles().ToArray());
+
+                Directory.Delete(programData, true);
+                CollectionAssert.AreEqual(
+                    new[] { "pf-match", "x86-match", "legacy-match", "pf-match" },
+                    SearchHelper.SearchMcAfeeSitelistFiles().ToArray());
+            }
+            finally
+            {
+                SearchHelper.SystemDrive = oldDrive;
+                SearchHelper.ProgramFiles = oldProgramFiles;
+                SearchHelper.ProgramFilesX86 = oldProgramFilesX86;
+                SearchHelper.DocumentsAndSettings = oldDocumentsAndSettings;
+                SearchHelper.RootDirUsers = oldRootDirUsers;
+                if (Directory.Exists(root)) Directory.Delete(root, true);
+            }
         }
 
         [TestMethod]
