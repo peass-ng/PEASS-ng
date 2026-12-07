@@ -480,31 +480,20 @@ namespace winPEAS.Helpers.Search
 
         internal static IEnumerable<string> SearchMcAfeeSitelistFiles()
         {
-            var allowedFilenames = new HashSet<string>
-            {
-                "sitelist.xml"
-            };
-
             string programDataPath = $"{SystemDrive}\\ProgramData\\";
             var programData = GetFilesFast(programDataPath, GlobalPattern);
 
-            var searchFiles = new List<CustomFileInfo>();
-            searchFiles.AddRange(ProgramFiles);
-            searchFiles.AddRange(ProgramFilesX86);
-            searchFiles.AddRange(programData);
-            searchFiles.AddRange(DocumentsAndSettings);
-            searchFiles.AddRange(RootDirUsers);
-
-            foreach (var file in searchFiles)
+            // Keep the inventory order without copying every entry into another list.
+            List<CustomFileInfo>[] inventories =
             {
-                if (!file.IsDirectory)
+                ProgramFiles, ProgramFilesX86, programData, DocumentsAndSettings, RootDirUsers
+            };
+            foreach (var inventory in inventories)
+            {
+                foreach (var file in inventory)
                 {
-                    string filenameToLower = file.Filename.ToLower();
-
-                    if (allowedFilenames.Contains(filenameToLower))
-                    {
+                    if (!file.IsDirectory && file.Filename.ToLower() == "sitelist.xml")
                         yield return file.FullPath;
-                    }
                 }
             }
         }
