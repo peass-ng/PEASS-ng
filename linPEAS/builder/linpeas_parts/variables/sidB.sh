@@ -1,7 +1,7 @@
 # Title: Variables - sidB
 # ID: sidB
 # Author: Carlos Polop
-# Last Update: 09-11-2026
+# Last Update: 07-12-2026
 # Description: Dangerous sid binaries
 # License: GNU GPL
 # Version: 1.1
@@ -17,6 +17,7 @@
 sidB="/apache2$%Read_root_passwd__apache2_-f_/etc/shadow\(CVE-2019-0211\)\
  /at$%RTru64_UNIX_4.0g\(CVE-2002-1614\)\
  /abrt-action-install-debuginfo-to-abrt-cache$%CENTOS 7.1/Fedora22\
+ /bwrap$%Bubblewrap_0.11.0-0.11.1_setuid_mode\(CVE-2026-41163\)\
  /chfn$%SuSE_9.3/10\
  /check_icmp$%Monitoring_Plugins<3.0.1_if_setuid-root\(07-2026\)\
  /chkey$%Solaris_2.5.1\
