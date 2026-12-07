@@ -1,10 +1,10 @@
 # Title: System Information - Sudo Version
 # ID: SY_Sudo_version
-# Author: Carlos Polop
-# Last Update: 30-11-2026
+# Author: Carlos Polop, HT Bot
+# Last Update: 07-12-2026
 # Description: Inspect bounded, known sudo paths for upstream version candidates, including the sudo mailer privilege-drop flaw.
 # License: GNU GPL
-# Version: 1.2
+# Version: 1.3
 # Mitre: T1548.003,T1068
 # Functions Used: echo_not_found, lp_trusted_version_path, print_2title, print_info
 # Global Variables: $PATH
@@ -69,8 +69,9 @@ ${sudo_identity}"
     printf '  %s: version query skipped (executable or ancestor permissions are untrusted)\n' "$sudo_candidate"
     return 0
   }
-  sudo_line=$("$sudo_timeout" -k 1 2 "$sudo_trusted_candidate" -V 2>/dev/null | head -c 256 | head -n 1)
-  sudo_version=$(printf '%s\n' "$sudo_line" | awk '$1 == "Sudo" && $2 == "version" { print $3 }')
+  sudo_line=$("$sudo_timeout" -k 1 2 "$sudo_trusted_candidate" -V 2>/dev/null | head -c 256)
+  # awk selects the first record; a second head process is unnecessary.
+  sudo_version=$(printf '%s\n' "$sudo_line" | awk 'NR == 1 && $1 == "Sudo" && $2 == "version" { print $3 }')
   if [ -z "$sudo_version" ]; then
     printf '  %s: root-owned setuid; version unavailable or query timed out\n' "$sudo_candidate"
     return 0
