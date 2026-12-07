@@ -16,6 +16,7 @@ using winPEAS.Helpers;
 using winPEAS.Helpers.AppLocker;
 using winPEAS.Helpers.Extensions;
 using winPEAS.Helpers.Registry;
+using winPEAS.Info.ApplicationInfo;
 using winPEAS.Info.SystemInfo;
 using winPEAS.Info.SystemInfo.AuditPolicies;
 using winPEAS.Info.SystemInfo.DotNet;
@@ -120,7 +121,7 @@ namespace winPEAS.Checks
 
         public void PrintInfo(bool isDebug)
         {
-            Beaprint.GreatPrint("System Information", "T1082,T1068,T1546.015,T1548.002,T1003.001,T1003.004,T1003.005,T1059.001,T1552.001,T1552.002,T1562.001,T1562.002,T1518.001,T1557.001,T1558,T1559,T1134.001,T1547.005,T1484.001,T1613,T1654,T1072,T1187,T1200");
+            Beaprint.GreatPrint("System Information", "T1082,T1068,T1546.013,T1546.015,T1548.002,T1003.001,T1003.004,T1003.005,T1059.001,T1552.001,T1552.002,T1562.001,T1562.002,T1518.001,T1557.001,T1558,T1559,T1134.001,T1547.005,T1484.001,T1613,T1654,T1072,T1187,T1200");
 
             new List<Action>
             {
@@ -151,6 +152,7 @@ namespace winPEAS.Checks
                 PrintUACInfo,
                 PrintFodhelperHijack,
                 PrintPSInfo,
+                PrintWritableAllUsersPowerShellProfiles,
                 PrintPowerShellSessionSettings,
                 PrintTranscriptPS,
                 PrintInetInfo,
@@ -904,6 +906,98 @@ namespace winPEAS.Checks
                 Beaprint.MainPrint("PowerShell Settings", "T1059.001");
                 Dictionary<string, string> PSs = Info.SystemInfo.SystemInfo.GetPowerShellSettings();
                 Beaprint.DictPrint(PSs, colorsPSI, false);
+            }
+            catch (Exception ex)
+            {
+                Beaprint.PrintException(ex.Message);
+            }
+        }
+
+        // Only machine-wide console profiles can be loaded by a different,
+        // higher-privilege account. Current-user profiles are not an LPE lead.
+        internal static string[] GetAllUsersPowerShellProfilePaths(string psHome)
+        {
+            if (string.IsNullOrWhiteSpace(psHome)) return new string[0];
+            return new[]
+            {
+                Path.Combine(psHome, "profile.ps1"),
+                Path.Combine(psHome, "Microsoft.PowerShell_profile.ps1")
+            };
+        }
+
+        private static void PrintWritableAllUsersPowerShellProfiles()
+        {
+            try
+            {
+                Beaprint.MainPrint("Writable all-users PowerShell profiles", "T1546.013");
+                Beaprint.LinkPrint("https://attack.mitre.org/techniques/T1546/013/",
+                    "A machine-wide profile controlled by a standard user can execute in a later elevated PowerShell session.");
+                Beaprint.LinkPrint("https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_profiles",
+                    "Microsoft documents the AllUsersAllHosts and AllUsersCurrentHost paths under PSHOME.");
+
+                var unprivilegedSids = PermissionsHelper.GetUnprivilegedTokenSids();
+                var homes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                string windows = Environment.GetEnvironmentVariable("SystemRoot");
+                if (!string.IsNullOrWhiteSpace(windows))
+                {
+                    homes.Add(Path.Combine(windows, "System32", "WindowsPowerShell", "v1.0"));
+                    if (Environment.Is64BitOperatingSystem)
+                        homes.Add(Path.Combine(windows, "SysWOW64", "WindowsPowerShell", "v1.0"));
+                }
+
+                foreach (string programFiles in new[]
+                {
+                    Environment.GetEnvironmentVariable("ProgramFiles"),
+                    Environment.GetEnvironmentVariable("ProgramW6432"),
+                    Environment.GetEnvironmentVariable("ProgramFiles(x86)")
+                })
+                {
+                    if (!string.IsNullOrWhiteSpace(programFiles))
+                        homes.Add(Path.Combine(programFiles, "PowerShell", "7"));
+                }
+
+                int inspected = 0;
+                int findings = 0;
+                foreach (string home in homes)
+                {
+                    try
+                    {
+                        string accessHome = PrivilegedScheduledTasks.GetAccessPath(home);
+                        // A junction or arbitrary directory is not evidence for the
+                        // documented PSHOME profile loading path.
+                        if (!Directory.Exists(accessHome) ||
+                            (File.GetAttributes(accessHome) & FileAttributes.ReparsePoint) != 0 ||
+                            (!File.Exists(Path.Combine(accessHome, "powershell.exe")) &&
+                             !File.Exists(Path.Combine(accessHome, "pwsh.exe"))))
+                            continue;
+
+                        foreach (string profile in GetAllUsersPowerShellProfilePaths(home))
+                        {
+                            string accessProfile = PrivilegedScheduledTasks.GetAccessPath(profile);
+                            if (File.Exists(accessProfile) &&
+                                (File.GetAttributes(accessProfile) & FileAttributes.ReparsePoint) != 0)
+                                continue;
+
+                            inspected++;
+                            string reason = PrivilegedScheduledTasks.GetWritableTargetReason(profile, unprivilegedSids);
+                            if (string.IsNullOrEmpty(reason)) continue;
+
+                            findings++;
+                            Beaprint.BadPrint("    " + profile + " — " + reason + " (ACL review candidate)");
+                        }
+                    }
+                    catch (UnauthorizedAccessException) { /* This PSHOME is unknown. */ }
+                    catch (System.Security.SecurityException) { /* ACL access was denied. */ }
+                    catch (IOException) { /* This PSHOME is unavailable. */ }
+                    catch (ArgumentException) { /* An environment path was malformed. */ }
+                    catch (NotSupportedException) { /* An environment path was unsupported. */ }
+                }
+
+                if (findings == 0)
+                    Beaprint.GrayPrint("    No writable all-users profiles found in " + inspected +
+                        " inspected default profile paths; inaccessible paths remain unknown.");
+                else
+                    Beaprint.GrayPrint("    Profile loading requires a privileged session without -NoProfile and an execution policy that permits the script. ACLs do not establish effective write access; no profile content was read or changed.");
             }
             catch (Exception ex)
             {

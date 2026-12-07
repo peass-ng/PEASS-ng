@@ -126,6 +126,7 @@
     <Compile Include="PointAndPrintPolicyTests.cs" />
     <Compile Include="AlwaysInstallElevatedPolicyTests.cs" />
     <Compile Include="RootPowerShellTranscriptTests.cs" />
+    <Compile Include="AllUsersPowerShellProfileTests.cs" />
     <Compile Include="DcLdapPolicyTests.cs" />
     <Compile Include="DelegationPrivilegePresentationTests.cs" />
     <Compile Include="CurrentProcessTokenPresentationTests.cs" />

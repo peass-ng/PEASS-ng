@@ -1208,7 +1208,7 @@ namespace winPEAS.Info.ApplicationInfo
                 : new RawSecurityDescriptor(binaryDescriptor, 0);
         }
 
-        private static string GetAccessPath(string displayPath)
+        internal static string GetAccessPath(string displayPath)
         {
             if (!Environment.Is64BitOperatingSystem || Environment.Is64BitProcess)
             {
