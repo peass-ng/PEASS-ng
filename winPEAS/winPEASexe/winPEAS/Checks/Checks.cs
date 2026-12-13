@@ -107,6 +107,9 @@ namespace winPEAS.Checks
             var systemCheckAllKeys = new HashSet<string>(_systemChecks.Select(i => i.Key));
             var print_fileanalysis_warn = true;
 
+            // Include argument parsing so early returns also restore output and close the log.
+            try
+            {
             for (int argIdx = 0; argIdx < args.Length; argIdx++)
             {
                 // Normalise space-separated flags like "-network 10.0.0.0/24" → "-network=10.0.0.0/24"
@@ -145,14 +148,14 @@ namespace winPEAS.Checks
                     CheckOnlineVulnPackages = true;
                 }
 
-                if (arg.StartsWith("log", StringComparison.CurrentCultureIgnoreCase))
+                if (string.Equals(arg, "log", StringComparison.OrdinalIgnoreCase) ||
+                    arg.StartsWith("log=", StringComparison.OrdinalIgnoreCase))
                 {
                     // get logfile argument if present
                     string logFile = DefaultLogFile;
-                    var parts = arg.Split('=');
-                    if (parts.Length == 2)
+                    if (arg.StartsWith("log=", StringComparison.OrdinalIgnoreCase))
                     {
-                        logFile = parts[1];
+                        logFile = arg.Substring("log=".Length);
 
                         if (string.IsNullOrWhiteSpace(logFile))
                         {
@@ -163,7 +166,7 @@ namespace winPEAS.Checks
 
                     try
                     {
-                        fileStream = new FileStream(logFile, FileMode.OpenOrCreate, FileAccess.Write);
+                        fileStream = new FileStream(logFile, FileMode.Create, FileAccess.Write);
                         fileWriter = new StreamWriter(fileStream);
                     }
                     catch (Exception ex)
@@ -353,8 +356,6 @@ namespace winPEAS.Checks
                 isFileSearchEnabled = true;
             }
 
-            try
-            {
                 CheckRunner.Run(() =>
                 {
                     //Start execution
