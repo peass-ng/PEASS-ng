@@ -1,15 +1,15 @@
-# Title: Software Information - X.Org Server XInput modifier validation
+# Title: Software Information - X.Org Server local privilege escalation review
 # ID: SI_Xorg_server
 # Author: HT Bot
-# Last Update: 24-10-2026
-# Description: Passively inventory Xorg installations and running privilege context for CVE-2026-93523; patch status requires vendor verification.
+# Last Update: 13-12-2026
+# Description: Passively inventory Xorg and privilege context for CVE-2026-93523 and CVE-2026-50264; verify vendor backports before assessing patch status.
 # License: GNU GPL
-# Version: 1.0
+# Version: 1.1
 # Mitre: T1068
-# Functions Used: print_2title, print_info
+# Functions Used: lp_extract_upstream_version, lp_version_lt, print_2title, print_info
 # Global Variables: $SEARCH_IN_FOLDER, $MACPEAS, $HOME
 # Initial Functions:
-# Generated Global Variables: $xorg_bin, $xorg_candidate, $xorg_packages, $xorg_pkg, $xorg_record, $xorg_pids, $xorg_pid, $xorg_uid, $xorg_exe, $xorg_display, $xorg_socket, $xorg_auth, $xorg_root
+# Generated Global Variables: $xorg_bin, $xorg_candidate, $xorg_packages, $xorg_pkg, $xorg_record, $xorg_version, $xorg_upstream, $xorg_pids, $xorg_pid, $xorg_uid, $xorg_exe, $xorg_display, $xorg_socket, $xorg_auth, $xorg_root
 # Fat linpeas: 0
 # Small linpeas: 1
 
@@ -28,24 +28,30 @@ if [ -z "$SEARCH_IN_FOLDER" ] && [ -z "$MACPEAS" ] && [ "$(uname -s 2>/dev/null)
 
   # Query exact server package names only; do not scan the package database.
   xorg_packages=""
+  xorg_version=""
   if command -v dpkg-query >/dev/null 2>&1; then
     for xorg_pkg in xserver-xorg-core xorg-server; do
       xorg_record=$(dpkg-query -W -f='$''{Status} $''{Version}\n' "$xorg_pkg" 2>/dev/null)
       case "$xorg_record" in
-        'install ok installed '*) xorg_packages="${xorg_packages}${xorg_pkg}: ${xorg_record#install ok installed }
+        'install ok installed '*)
+          [ -n "$xorg_version" ] || xorg_version=${xorg_record#install ok installed }
+          xorg_packages="${xorg_packages}${xorg_pkg}: ${xorg_record#install ok installed }
 " ;;
       esac
     done
   elif command -v rpm >/dev/null 2>&1; then
     for xorg_pkg in xorg-x11-server-Xorg xorg-x11-server xorg-server; do
       xorg_record=$(rpm -q --qf '%{NAME} %{VERSION}-%{RELEASE}\n' "$xorg_pkg" 2>/dev/null) || continue
+      [ -n "$xorg_version" ] || xorg_version=${xorg_record#* }
       xorg_packages="${xorg_packages}${xorg_record}
 "
     done
   elif command -v pacman >/dev/null 2>&1; then
     xorg_packages=$(pacman -Q xorg-server 2>/dev/null)
+    xorg_version=${xorg_packages##* }
   elif command -v apk >/dev/null 2>&1; then
     xorg_packages=$(apk info -v xorg-server 2>/dev/null)
+    xorg_version=${xorg_packages#xorg-server-}
   fi
 
   xorg_pids=""
@@ -58,10 +64,22 @@ if [ -z "$SEARCH_IN_FOLDER" ] && [ -z "$MACPEAS" ] && [ "$(uname -s 2>/dev/null)
   fi
 
   if [ -n "$xorg_bin" ] || [ -n "$xorg_packages" ] || [ -n "$xorg_pids" ]; then
-    print_2title "X.Org Server XInput review (CVE-2026-93523)" "T1068"
+    print_2title "X.Org Server local privilege escalation review" "T1068"
     print_info "https://www.zerodayinitiative.com/advisories/ZDI-26-768/"
+    print_info "https://www.zerodayinitiative.com/advisories/ZDI-26-901/"
     [ -z "$xorg_bin" ] || printf 'Installed Xorg executable: %s\n' "$xorg_bin"
     [ -z "$xorg_packages" ] || printf 'Installed Xorg package(s):\n%s\n' "$xorg_packages"
+    xorg_upstream=$(lp_extract_upstream_version "$xorg_version")
+    case "$xorg_upstream" in
+      ''|*[!0-9.]*) ;;
+      *)
+        if lp_version_lt "$xorg_upstream" 21.1.23; then
+          printf 'Xorg upstream base %s predates the CVE-2026-50264 fix (21.1.23); a vendor backport may still make this package safe.\n' "$xorg_upstream"
+        else
+          printf 'Xorg upstream base %s includes the CVE-2026-50264 fix (21.1.23); confirm the running binary matches this package.\n' "$xorg_upstream"
+        fi
+        ;;
+    esac
 
     xorg_root=0
     for xorg_pid in $xorg_pids; do
@@ -100,7 +118,10 @@ if [ -z "$SEARCH_IN_FOLDER" ] && [ -z "$MACPEAS" ] && [ "$(uname -s 2>/dev/null)
       esac
     fi
 
-    printf '%s\n' 'Potentially vulnerable - verify the vendor package/backport and running binary contain upstream fix 37a1847a60c6. No affected-version range is published; the package version alone cannot establish the running binary patch state.'
+    printf '%s\n' 'CVE-2026-93523 (XInput): verify the vendor package/backport and running binary contain upstream fix 37a1847a60c6; no affected-version range is published.'
+    printf '%s\n' 'CVE-2026-50264 (DRI2 ProcDRI2GetBuffers/do_get_buffers): crafted buffer-attachment requests can cause a heap out-of-bounds write; a root-run Xorg may permit local root code execution.'
+    printf '%s\n' 'CVE-2026-50264 upstream fixes: 339c279514326134b0878fc23ce6e9520440ce7f, b7aa65cc3bb11b792ce2a3f511ba9b863acb11c8. Verify vendor backports and the running binary before treating a version as vulnerable or fixed.'
+    printf '%s\n' 'Vendor security metadata: https://security-tracker.debian.org/tracker/CVE-2026-50264 ; https://ubuntu.com/security/CVE-2026-50264 ; https://access.redhat.com/security/cve/CVE-2026-50264'
     [ "$xorg_root" -eq 0 ] || printf '%s\n' 'A root-run Xorg process increases potential local privilege-escalation impact; socket presence alone does not establish access.'
     echo ""
   fi
