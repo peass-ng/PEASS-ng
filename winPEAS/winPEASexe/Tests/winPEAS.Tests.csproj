@@ -124,6 +124,7 @@
     <Compile Include="VeeamBackupVersionTests.cs" />
     <Compile Include="ClfsAuthenticationTests.cs" />
     <Compile Include="PointAndPrintPolicyTests.cs" />
+    <Compile Include="SmbLoopbackSigningTests.cs" />
     <Compile Include="AlwaysInstallElevatedPolicyTests.cs" />
     <Compile Include="RootPowerShellTranscriptTests.cs" />
     <Compile Include="AllUsersPowerShellProfileTests.cs" />

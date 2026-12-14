@@ -97,6 +97,44 @@ namespace winPEAS.Checks
             return PointAndPrintPolicyStatus.NoExplicitWeakValues;
         }
 
+        internal enum SmbLoopbackSigningStatus
+        {
+            ExplicitlyDisabled,
+            ExplicitlyEnabled,
+            NotSetOrUnavailable,
+            UnexpectedValue
+        }
+
+        internal static SmbLoopbackSigningStatus AssessSmbLoopbackSigning(int? value)
+        {
+            if (!value.HasValue) return SmbLoopbackSigningStatus.NotSetOrUnavailable;
+            if (value.Value == 0) return SmbLoopbackSigningStatus.ExplicitlyDisabled;
+            if (value.Value == 1) return SmbLoopbackSigningStatus.ExplicitlyEnabled;
+            return SmbLoopbackSigningStatus.UnexpectedValue;
+        }
+
+        private static int? ReadSmbLoopbackSigningOverride()
+        {
+            try
+            {
+                // SYSTEM is shared between 32- and 64-bit registry views.
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(
+                    @"SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters"))
+                {
+                    const string valueName = "RequireSecuritySignatureForLoopback";
+                    if (key == null) return null;
+                    object raw = key.GetValue(valueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                    if (raw == null || key.GetValueKind(valueName) != RegistryValueKind.DWord)
+                        return null;
+                    return raw is int ? (int)raw : (int?)null;
+                }
+            }
+            catch (Exception)
+            {
+                // Missing, inaccessible, or malformed values do not establish exposure.
+                return null;
+            }
+        }
 
         private static readonly Dictionary<string, string> _asrGuids = new Dictionary<string, string>
         {
@@ -165,6 +203,7 @@ namespace winPEAS.Checks
                 PrintClfsAuthentication,
                 PrintLSAInfo,
                 PrintNtlmSettings,
+                PrintSmbLoopbackSigningOverride,
                 PrintLocalGroupPolicy,
                 PrintPotentialGPOAbuse,
                 AppLockerHelper.PrintAppLockerPolicy,
@@ -1866,6 +1905,28 @@ namespace winPEAS.Checks
             catch (Exception ex)
             {
                 Beaprint.PrintException(ex.Message);
+            }
+        }
+
+        private static void PrintSmbLoopbackSigningOverride()
+        {
+            Beaprint.MainPrint("SMB loopback signing override", "T1068");
+            Beaprint.LinkPrint("https://www.synacktiv.com/en/publications/bypassing-windows-authentication-reflection-mitigations-for-system-shells-part",
+                "CVE-2026-26128 mitigation and loopback-signing override research");
+            switch (AssessSmbLoopbackSigning(ReadSmbLoopbackSigningOverride()))
+            {
+                case SmbLoopbackSigningStatus.ExplicitlyDisabled:
+                    Beaprint.BadPrint("    RequireSecuritySignatureForLoopback=0: patched SMB loopback signing mitigation explicitly disabled where supported. Local SYSTEM escalation via authentication reflection may be possible if coercion and relay prerequisites are met; patch state is unverified.");
+                    break;
+                case SmbLoopbackSigningStatus.ExplicitlyEnabled:
+                    Beaprint.NoColorPrint("    RequireSecuritySignatureForLoopback=1: loopback signing explicitly requested; patch and effective runtime state are unverified.");
+                    break;
+                case SmbLoopbackSigningStatus.UnexpectedValue:
+                    Beaprint.GrayPrint("    RequireSecuritySignatureForLoopback has an unexpected DWORD; effective behavior is unknown.");
+                    break;
+                default:
+                    Beaprint.GrayPrint("    No readable DWORD override; effective loopback signing and patch state are unknown.");
+                    break;
             }
         }
 
