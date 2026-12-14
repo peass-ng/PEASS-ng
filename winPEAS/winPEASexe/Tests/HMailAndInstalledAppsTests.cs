@@ -15,6 +15,29 @@ namespace winPEAS.Tests
     public class HMailAndInstalledAppsTests
     {
         [TestMethod]
+        public void PermissionLabelsKeepTheirModeSpecificPrecedenceAcrossCalls()
+        {
+            for (int i = 0; i < 100; i++)
+            {
+                Assert.AreEqual("AllAccess", PermissionsHelper.PermInt2Str(0xf01ff));
+                Assert.AreEqual("GenericAll", PermissionsHelper.PermInt2Str(0x10000000));
+                Assert.AreEqual("WriteData/CreateFiles", PermissionsHelper.PermInt2Str(2));
+                Assert.AreEqual("ReadData", PermissionsHelper.PermInt2Str(1,
+                    PermissionType.READABLE_OR_WRITABLE));
+                Assert.AreEqual("WriteData/CreateFiles", PermissionsHelper.PermInt2Str(2,
+                    PermissionType.WRITEABLE_OR_EQUIVALENT));
+                Assert.AreEqual("SetValue", PermissionsHelper.PermInt2Str(2,
+                    PermissionType.WRITEABLE_OR_EQUIVALENT_REG));
+                Assert.AreEqual("ChangeConfig", PermissionsHelper.PermInt2Str(2,
+                    PermissionType.WRITEABLE_OR_EQUIVALENT_SVC));
+                Assert.AreEqual("Start", PermissionsHelper.PermInt2Str(0x10,
+                    PermissionType.WRITEABLE_OR_EQUIVALENT_SVC));
+                Assert.AreEqual("", PermissionsHelper.PermInt2Str(0));
+                Assert.AreEqual("", PermissionsHelper.PermInt2Str(-1, (PermissionType)999));
+            }
+        }
+
+        [TestMethod]
         public void FileAclMatchesMultipleSidsWithoutChangingReportedRights()
         {
             var everyone = new SecurityIdentifier(WellKnownSidType.WorldSid, null);
