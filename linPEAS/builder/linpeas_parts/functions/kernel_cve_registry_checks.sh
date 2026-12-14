@@ -1,15 +1,15 @@
 # Title: Function - kernel_cve_registry_checks
 # ID: kernel_cve_registry_checks
 # Author: Carlos Polop
-# Last Update: 16-09-2026
-# Description: Evaluate declared kernel CVE rules using kernel version, arch, kernel config, sysctl and command prerequisites.
+# Last Update: 14-12-2026
+# Description: Evaluate declared kernel CVE rules and passively review Use-After-Rebirth running-kernel version candidates.
 # Description: Data source chunks KERNEL_CVE_DATA_1..26 are capped to 25 rows each.
 # License: GNU GPL
 # Version: 1.0
-# Functions Used: echo_not_found, print_3title, print_list
-# Global Variables: $E, $KERNEL_CVE_DATA_1, $KERNEL_CVE_DATA_2, $KERNEL_CVE_DATA_3, $KERNEL_CVE_DATA_4, $KERNEL_CVE_DATA_5, $KERNEL_CVE_DATA_6, $KERNEL_CVE_DATA_7, $KERNEL_CVE_DATA_8, $KERNEL_CVE_DATA_9, $KERNEL_CVE_DATA_10, $KERNEL_CVE_DATA_11, $KERNEL_CVE_DATA_12, $KERNEL_CVE_DATA_13, $KERNEL_CVE_DATA_14, $KERNEL_CVE_DATA_15, $KERNEL_CVE_DATA_16, $KERNEL_CVE_DATA_17, $KERNEL_CVE_DATA_18, $KERNEL_CVE_DATA_19, $KERNEL_CVE_DATA_20, $KERNEL_CVE_DATA_21, $KERNEL_CVE_DATA_22, $KERNEL_CVE_DATA_23, $KERNEL_CVE_DATA_24, $KERNEL_CVE_DATA_25, $KERNEL_CVE_DATA_26, $SED_GREEN, $SED_RED_YELLOW
-# Initial Functions: echo_not_found, print_3title, print_list
-# Generated Global Variables: $KERNEL_CVE_CFG_FILE, $KERNEL_CVE_CFG_SOURCE, $KERNEL_CVE_CFG_LINE, $KERNEL_CVE_CFG_KEY, $KERNEL_CVE_CFG_EXPR, $KERNEL_CVE_CFG_EXPECT, $KERNEL_CVE_CFG_OP, $KERNEL_CVE_CFG_CUR, $KERNEL_CVE_SYS_EXPR, $KERNEL_CVE_SYS_KEY, $KERNEL_CVE_SYS_OP, $KERNEL_CVE_SYS_VAL, $KERNEL_CVE_SYS_CUR, $KERNEL_CVE_REQS, $KERNEL_CVE_REQ, $KERNEL_CVE_REQ_LINES, $KERNEL_CVE_ID, $KERNEL_CVE_ID_NORM, $KERNEL_CVE_NAME, $KERNEL_CVE_TAGS, $KERNEL_CVE_RANK, $KERNEL_CVE_COMMENTS, $KERNEL_CVE_EXPL, $KERNEL_CVE_VERS, $KERNEL_CVE_VER_LINES, $KERNEL_CVE_ALT, $KERNEL_CVE_MIL, $KERNEL_CVE_TOKEN_OK, $KERNEL_CVE_MATCHES, $KERNEL_CVE_KERNEL_RELEASE, $KERNEL_CVE_KERNEL_VERSION, $KERNEL_CVE_KERNEL_ARCH, $KERNEL_CVE_KERNEL_OS, $KERNEL_CVE_VER, $KERNEL_CVE_OP, $KERNEL_CVE_REQVER, $KERNEL_CVE_CURVER, $KERNEL_CVE_CMP, $KERNEL_CVE_PRINT_ID, $KERNEL_CVE_PRINT_REASON, $KERNEL_CVE_ID_RAW, $KERNEL_CVE_ID_ITEM, $KERNEL_CVE_ID_OUT, $KERNEL_CVE_ALL_DATA, $KERNEL_CVE_PRINT_LINE
+# Functions Used: echo_not_found, print_3title, print_info, print_list
+# Global Variables: $E, $KERNEL_CVE_DATA_1, $KERNEL_CVE_DATA_2, $KERNEL_CVE_DATA_3, $KERNEL_CVE_DATA_4, $KERNEL_CVE_DATA_5, $KERNEL_CVE_DATA_6, $KERNEL_CVE_DATA_7, $KERNEL_CVE_DATA_8, $KERNEL_CVE_DATA_9, $KERNEL_CVE_DATA_10, $KERNEL_CVE_DATA_11, $KERNEL_CVE_DATA_12, $KERNEL_CVE_DATA_13, $KERNEL_CVE_DATA_14, $KERNEL_CVE_DATA_15, $KERNEL_CVE_DATA_16, $KERNEL_CVE_DATA_17, $KERNEL_CVE_DATA_18, $KERNEL_CVE_DATA_19, $KERNEL_CVE_DATA_20, $KERNEL_CVE_DATA_21, $KERNEL_CVE_DATA_22, $KERNEL_CVE_DATA_23, $KERNEL_CVE_DATA_24, $KERNEL_CVE_DATA_25, $KERNEL_CVE_DATA_26, $ROOT_FOLDER, $SEARCH_IN_FOLDER, $SED_GREEN, $SED_RED_YELLOW
+# Initial Functions: echo_not_found, print_3title, print_info, print_list
+# Generated Global Variables: $KERNEL_CVE_CFG_FILE, $KERNEL_CVE_CFG_SOURCE, $KERNEL_CVE_CFG_LINE, $KERNEL_CVE_CFG_KEY, $KERNEL_CVE_CFG_EXPR, $KERNEL_CVE_CFG_EXPECT, $KERNEL_CVE_CFG_OP, $KERNEL_CVE_CFG_CUR, $KERNEL_CVE_SYS_EXPR, $KERNEL_CVE_SYS_KEY, $KERNEL_CVE_SYS_OP, $KERNEL_CVE_SYS_VAL, $KERNEL_CVE_SYS_CUR, $KERNEL_CVE_REQS, $KERNEL_CVE_REQ, $KERNEL_CVE_REQ_LINES, $KERNEL_CVE_ID, $KERNEL_CVE_ID_NORM, $KERNEL_CVE_NAME, $KERNEL_CVE_TAGS, $KERNEL_CVE_RANK, $KERNEL_CVE_COMMENTS, $KERNEL_CVE_EXPL, $KERNEL_CVE_VERS, $KERNEL_CVE_VER_LINES, $KERNEL_CVE_ALT, $KERNEL_CVE_MIL, $KERNEL_CVE_TOKEN_OK, $KERNEL_CVE_MATCHES, $KERNEL_CVE_KERNEL_RELEASE, $KERNEL_CVE_KERNEL_VERSION, $KERNEL_CVE_KERNEL_ARCH, $KERNEL_CVE_KERNEL_OS, $KERNEL_CVE_VER, $KERNEL_CVE_OP, $KERNEL_CVE_REQVER, $KERNEL_CVE_CURVER, $KERNEL_CVE_CMP, $KERNEL_CVE_PRINT_ID, $KERNEL_CVE_PRINT_REASON, $KERNEL_CVE_ID_RAW, $KERNEL_CVE_ID_ITEM, $KERNEL_CVE_ID_OUT, $KERNEL_CVE_ALL_DATA, $KERNEL_CVE_PRINT_LINE, $kercve_uar_base, $kercve_uar_fixed, $kercve_uar_tcp, $kercve_uar_ipv6
 # Fat linpeas: 0
 # Small linpeas: 1
 
@@ -49,6 +49,48 @@ kercve_ver_cmp() {
         '<=') [ "$KERNEL_CVE_CMP" -le 0 ] ;;
         *) return 1 ;;
     esac
+}
+
+# Compare only upstream stable branch boundaries. A vendor build or livepatch
+# may contain either fix without changing uname -r; this is a lead, not proof.
+kercve_uar_status() {
+    kercve_uar_base=${1%%-*}
+    kercve_uar_fixed=
+    printf '%s\n' "$kercve_uar_base" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { printf 'unknown\n'; return; }
+    if kercve_ver_cmp "$kercve_uar_base" '<' 2.6.12; then
+        printf 'unknown\n'
+        return
+    fi
+    case "$kercve_uar_base" in
+        6.1.*) kercve_uar_fixed=6.1.194 ;;
+        6.6.*) kercve_uar_fixed=6.6.164 ;;
+        6.12.*) if [ "$2" = 143204 ]; then kercve_uar_fixed=6.12.120; else kercve_uar_fixed=6.12.121; fi ;;
+        6.18.*) if [ "$2" = 143204 ]; then kercve_uar_fixed=6.18.66; else kercve_uar_fixed=6.18.67; fi ;;
+        7.3.*) if [ "$2" = 143204 ]; then kercve_uar_fixed=7.3.7; else kercve_uar_fixed=7.3.8; fi ;;
+    esac
+    if [ -n "$kercve_uar_fixed" ]; then
+        if kercve_ver_cmp "$kercve_uar_base" '<' "$kercve_uar_fixed"; then printf 'candidate\n'; else printf 'fixed-upstream\n'; fi
+    elif kercve_ver_cmp "$kercve_uar_base" '<' 7.4.0; then
+        printf 'candidate\n'
+    else
+        printf 'fixed-upstream\n'
+    fi
+}
+
+kercve_check_use_after_rebirth() {
+    [ -z "$SEARCH_IN_FOLDER" ] || return 0
+    [ "${ROOT_FOLDER:-/}" = / ] || return 0
+    [ "$(uname -s 2>/dev/null)" = Linux ] || return 0
+    kercve_uar_tcp=$(kercve_uar_status "$(uname -r 2>/dev/null)" 143204)
+    kercve_uar_ipv6=$(kercve_uar_status "$(uname -r 2>/dev/null)" 143466)
+    [ "$kercve_uar_tcp" = candidate ] || [ "$kercve_uar_ipv6" = candidate ] || return 0
+    print_3title "Use-After-Rebirth TCP/IP local-root candidates" "T1068"
+    print_info "https://www.openwall.com/lists/oss-security/2026/12/09/12"
+    print_info "https://kernel-team.pages.debian.net/kernel-sec/CVE-2026-143204.html"
+    print_info "https://kernel-team.pages.debian.net/kernel-sec/CVE-2026-143466.html"
+    print_list "CVE-2026-143204 (TCP role transitions) .... $kercve_uar_tcp\n" | sed -${E} "s,candidate,${SED_RED_YELLOW},"
+    print_list "CVE-2026-143466 (IPV6_ADDRFORM) ........ $kercve_uar_ipv6\n" | sed -${E} "s,candidate,${SED_RED_YELLOW},"
+    print_list "Running kernel: $(uname -r 2>/dev/null). Upstream-version lead only; check vendor backports and livepatch status before treating as vulnerable.\n"
 }
 
 kercve_get_cfg_line() {
