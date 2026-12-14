@@ -1,15 +1,15 @@
 # Title: Function - checkTraceFilterCVE202699236
 # ID: checkTraceFilterCVE202699236
 # Author: Chack Agent
-# Last Update: 07-12-2026
+# Last Update: 14-12-2026
 # Description: Passively triage the Linux trace-event filter out-of-bounds access (CVE-2026-99236).
 # License: GNU GPL
-# Version: 1.0
+# Version: 1.1
 # Mitre: T1068
 # Functions Used: lp_version_lt, print_3title, print_info
 # Global Variables: $ROOT_FOLDER, $SEARCH_IN_FOLDER
 # Initial Functions:
-# Generated Global Variables: $tf99236_release, $tf99236_base, $tf99236_fixed, $tf99236_perf, $tf99236_cfg, $tf99236_config, $tf99236_config_state
+# Generated Global Variables: $tf99236_release, $tf99236_base, $tf99236_fixed, $tf99236_perf, $tf99236_cfg, $tf99236_config, $tf99236_config_lines, $tf99236_config_state
 # Fat linpeas: 0
 # Small linpeas: 1
 
@@ -49,6 +49,35 @@ tf99236_upstream_status() {
   fi
 }
 
+# The collected config contains only complete matching lines. Wrap it with
+# newlines so shell patterns retain grep's exact line boundaries and priority.
+tf99236_classify_config() {
+  tf99236_config_lines="
+$tf99236_config
+"
+  case "$tf99236_config_lines" in
+    *'
+# CONFIG_EVENT_TRACING is not set
+'*|*'
+# CONFIG_PERF_EVENTS is not set
+'*|*'
+CONFIG_EVENT_TRACING=n
+'*|*'
+CONFIG_PERF_EVENTS=n
+'*) return 1 ;;
+  esac
+  case "$tf99236_config_lines" in *'
+CONFIG_EVENT_TRACING=y
+'*) ;;
+    *) return 0 ;;
+  esac
+  case "$tf99236_config_lines" in *'
+CONFIG_PERF_EVENTS=y
+'*) tf99236_config_state='event tracing and perf enabled' ;;
+  esac
+  return 0
+}
+
 checkTraceFilterCVE202699236() {
   [ -z "$SEARCH_IN_FOLDER" ] && [ "${ROOT_FOLDER:-/}" = / ] || return 0
   [ "$(uname -s 2>/dev/null)" = Linux ] || return 0
@@ -76,13 +105,7 @@ checkTraceFilterCVE202699236() {
     esac
     [ -n "$tf99236_config" ] && break
   done
-  if printf '%s\n' "$tf99236_config" | grep -Eq '^# CONFIG_(EVENT_TRACING|PERF_EVENTS) is not set$|^CONFIG_(EVENT_TRACING|PERF_EVENTS)=n$'; then
-    return 0
-  fi
-  if printf '%s\n' "$tf99236_config" | grep -q '^CONFIG_EVENT_TRACING=y$' &&
-     printf '%s\n' "$tf99236_config" | grep -q '^CONFIG_PERF_EVENTS=y$'; then
-    tf99236_config_state='event tracing and perf enabled'
-  fi
+  tf99236_classify_config || return 0
 
   print_3title 'Trace-event filter CVE-2026-99236: local privilege-escalation candidate' 'T1068'
   print_info 'https://lists.openwall.net/linux-cve-announce/2026/11/02/4'

@@ -1,4 +1,5 @@
 import os
+import shlex
 import subprocess
 import tempfile
 import unittest
@@ -79,6 +80,30 @@ class TraceFilterCVE202699236Tests(unittest.TestCase):
         self.assertEqual(
             self.run_check("ROOT_FOLDER=/offline; checkTraceFilterCVE202699236"), ""
         )
+
+    def test_config_classification_keeps_line_boundaries_and_disabled_priority(self):
+        cases = (
+            ("", "0:unknown"),
+            ("CONFIG_EVENT_TRACING=y\nCONFIG_PERF_EVENTS=y", "0:event tracing and perf enabled"),
+            ("CONFIG_EVENT_TRACING=y", "0:unknown"),
+            ("CONFIG_PERF_EVENTS=y", "0:unknown"),
+            ("CONFIG_EVENT_TRACING=m\nCONFIG_PERF_EVENTS=y", "0:unknown"),
+            ("CONFIG_EVENT_TRACING=y\nCONFIG_PERF_EVENTS=y\nCONFIG_PERF_EVENTS=n", "1:unknown"),
+            ("# CONFIG_EVENT_TRACING is not set\nCONFIG_EVENT_TRACING=y\nCONFIG_PERF_EVENTS=y", "1:unknown"),
+            ("# CONFIG_PERF_EVENTS is not set", "1:unknown"),
+            ("CONFIG_EVENT_TRACING=n", "1:unknown"),
+            ("XCONFIG_EVENT_TRACING=n\nCONFIG_EVENT_TRACING=y\nCONFIG_PERF_EVENTS=y", "0:event tracing and perf enabled"),
+            ("CONFIG_EVENT_TRACING=y suffix\nCONFIG_PERF_EVENTS=y", "0:unknown"),
+        )
+        for config, expected in cases:
+            with self.subTest(config=config):
+                script = (
+                    f"tf99236_config={shlex.quote(config)}; "
+                    "tf99236_config_state=unknown; "
+                    "tf99236_classify_config; tf99236_result=$?; "
+                    "printf '%s:%s' \"$tf99236_result\" \"$tf99236_config_state\""
+                )
+                self.assertEqual(self.run_check(script), expected)
 
 
 if __name__ == "__main__":
