@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -59,6 +60,30 @@ namespace winPEAS.Tests
 
             var argsWithHelp = args.Concat(new[] { "--help" }).ToArray();
             Program.Main(argsWithHelp);
+        }
+
+        [TestMethod]
+        public void LogFlag_HelpRestoresOutputAndClosesTruncatedFile()
+        {
+            string path = Path.Combine(Path.GetTempPath(), "winpeas-" + Guid.NewGuid().ToString("N") + "=test.log");
+            const string staleContent = "STALE-CONTENT-MUST-BE-TRUNCATED";
+            var originalOutput = Console.Out;
+            try
+            {
+                File.WriteAllText(path, new string('X', 10000) + staleContent);
+                ParseOnly("log=" + path);
+
+                Assert.AreSame(originalOutput, Console.Out);
+                string content = File.ReadAllText(path);
+                Assert.IsFalse(content.Contains(staleContent),
+                    "Existing log content must not remain after logging starts.");
+                File.Delete(path); // Must not remain locked after --help returns.
+            }
+            finally
+            {
+                Console.SetOut(originalOutput);
+                if (File.Exists(path)) File.Delete(path);
+            }
         }
 
         [TestMethod]
