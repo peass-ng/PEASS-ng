@@ -63,5 +63,33 @@ namespace winPEAS.Tests
                 ActiveDirectoryInfo.Esc11RegistryStatus.Protected,
                 ActiveDirectoryInfo.AssessLocalAdcsRegistry(false, "Issuing CA", 0x201).Esc11Status);
         }
+
+        [TestMethod]
+        public void CertighostChaseRequiresEnterpriseCaAndTheSpecificEditFlag()
+        {
+            Assert.AreEqual(ActiveDirectoryInfo.CertighostChaseStatus.Enabled,
+                ActiveDirectoryInfo.AssessCertighostChase(0, 0x00100000));
+            Assert.AreEqual(ActiveDirectoryInfo.CertighostChaseStatus.Enabled,
+                ActiveDirectoryInfo.AssessCertighostChase(1, 0x00140000));
+            Assert.AreEqual(ActiveDirectoryInfo.CertighostChaseStatus.Disabled,
+                ActiveDirectoryInfo.AssessCertighostChase(0, 0x00040000));
+            Assert.AreEqual(ActiveDirectoryInfo.CertighostChaseStatus.NotEnterpriseCa,
+                ActiveDirectoryInfo.AssessCertighostChase(3, 0x00100000));
+            Assert.AreEqual(ActiveDirectoryInfo.CertighostChaseStatus.NotEnterpriseCa,
+                ActiveDirectoryInfo.AssessCertighostChase(4, null));
+        }
+
+        [TestMethod]
+        public void CertighostChaseReportsMissingRegistryValuesAsUnknown()
+        {
+            Assert.AreEqual(ActiveDirectoryInfo.CertighostChaseStatus.UnknownCaType,
+                ActiveDirectoryInfo.AssessCertighostChase(null, 0x00100000));
+            Assert.AreEqual(ActiveDirectoryInfo.CertighostChaseStatus.UnknownCaType,
+                ActiveDirectoryInfo.AssessCertighostChase(5, 0x00100000));
+            Assert.AreEqual(ActiveDirectoryInfo.CertighostChaseStatus.UnknownCaType,
+                ActiveDirectoryInfo.AssessCertighostChase(2, 0x00100000));
+            Assert.AreEqual(ActiveDirectoryInfo.CertighostChaseStatus.UnknownEditFlags,
+                ActiveDirectoryInfo.AssessCertighostChase(1, null));
+        }
     }
 }
