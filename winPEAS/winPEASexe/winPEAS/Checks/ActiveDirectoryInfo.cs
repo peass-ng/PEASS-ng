@@ -76,6 +76,7 @@ namespace winPEAS.Checks
         }
         internal enum Esc16RegistryStatus { Unknown, Present, Absent }
         internal enum Esc6RegistryStatus { Unknown, Candidate, Absent }
+        internal enum CertighostChaseStatus { UnknownCaType, NotEnterpriseCa, UnknownEditFlags, Enabled, Disabled }
         internal enum SchannelUpnMappingStatus { Unknown, Enabled, Disabled }
         internal enum SpnWriteRight { None, WriteProperty, ValidatedSelf }
         internal enum MembershipWriteRight { None, OwnMembership, MemberAttribute }
@@ -988,6 +989,18 @@ namespace winPEAS.Checks
         {
             return !editFlags.HasValue ? Esc6RegistryStatus.Unknown
                 : (editFlags.Value & 0x40000) != 0 ? Esc6RegistryStatus.Candidate : Esc6RegistryStatus.Absent;
+        }
+
+        internal static CertighostChaseStatus AssessCertighostChase(uint? caType, uint? editFlags)
+        {
+            if (!caType.HasValue) return CertighostChaseStatus.UnknownCaType;
+            // CAType 0 and 1 are Enterprise Root and Enterprise Subordinate, respectively.
+            if (caType.Value == 3 || caType.Value == 4) return CertighostChaseStatus.NotEnterpriseCa;
+            // 5 means unknown; 2 is reserved. Do not infer a standalone CA from either.
+            if (caType.Value != 0 && caType.Value != 1) return CertighostChaseStatus.UnknownCaType;
+            if (!editFlags.HasValue) return CertighostChaseStatus.UnknownEditFlags;
+            return (editFlags.Value & 0x00100000) != 0
+                ? CertighostChaseStatus.Enabled : CertighostChaseStatus.Disabled;
         }
 
         internal sealed class AdcsLocalRegistryAssessment
@@ -3049,6 +3062,13 @@ namespace winPEAS.Checks
                             break;
                     }
 
+                    uint? caType = null;
+                    try
+                    {
+                        caType = RegistryHelper.GetDwordValue("HKLM", caPath, "CAType");
+                    }
+                    catch { /* an unreadable CA type is not evidence of a standalone CA */ }
+
                     string policyModule = null;
                     try
                     {
@@ -3100,10 +3120,31 @@ namespace winPEAS.Checks
                                 Beaprint.GrayPrint("  [-] EditFlags missing or unreadable — ESC6 status UNKNOWN.");
                                 break;
                         }
+
+                        // Certighost needs the Enterprise CA chase fallback, not ESC6's SAN flag.
+                        // The July 2026 AD CS update fixes the flaw even when chase remains enabled.
+                        switch (AssessCertighostChase(caType, editFlags))
+                        {
+                            case CertighostChaseStatus.UnknownCaType:
+                                Beaprint.GrayPrint("  [?] Certighost (CVE-2026-54121): CAType missing, unreadable, or unrecognized; Enterprise CA status unknown.");
+                                break;
+                            case CertighostChaseStatus.NotEnterpriseCa:
+                                Beaprint.NoColorPrint("  Certighost (CVE-2026-54121): local CA is not an Enterprise CA (CAType=" + caType.Value + ").");
+                                break;
+                            case CertighostChaseStatus.UnknownEditFlags:
+                                Beaprint.GrayPrint("  [?] Certighost (CVE-2026-54121): EditFlags unreadable on this Enterprise CA; chase status unknown.");
+                                break;
+                            case CertighostChaseStatus.Enabled:
+                                Beaprint.BadPrint("  EDITF_ENABLECHASECLIENTDC (0x100000) set on this Enterprise CA — Certighost prerequisite. Check the July 2026 AD CS security update on this CA; exploitation also needs Machine-template enrollment, a DNS-name requirement, and CA reachability to an attacker-controlled host. Configuration alone does not prove vulnerability.");
+                                break;
+                            case CertighostChaseStatus.Disabled:
+                                Beaprint.GoodPrint("  EDITF_ENABLECHASECLIENTDC (0x100000) clear on this Enterprise CA — no local Certighost chase prerequisite.");
+                                break;
+                        }
                     }
                     else
                     {
-                        Beaprint.GrayPrint("  [-] Policy Module missing or unreadable — ESC16 and ESC6 status UNKNOWN.");
+                        Beaprint.GrayPrint("  [-] Policy Module missing or unreadable — ESC16, ESC6, and Certighost chase status UNKNOWN.");
                     }
                 }
                 else if (caRegistryReadable)

@@ -77,6 +77,15 @@ Enroll ACEs for the current token. These are candidate paths, not proof of
 effective access: CA-specific publication, enrollment-agent restrictions,
 issuance policy, and certificate authentication still need manual verification.
 
+On a domain-joined CA host, the same check reads the local CA type and policy
+module `EditFlags` to report whether an Enterprise CA has the
+`EDITF_ENABLECHASECLIENTDC` prerequisite for Certighost (CVE-2026-54121).
+This is a read-only configuration indicator, **not** a vulnerability or patch
+verdict: verify the July 2026 AD CS security update on every Enterprise CA, and
+review Machine-template enrollment, DNS-name requirements, and CA network
+reachability. Remote CAs are not probed by this local registry check. See
+[Microsoft's Certighost guidance](https://techcommunity.microsoft.com/blog/microsoftthreatprotectionblog/detecting-cve-2026-54121-certighost-with-microsoft-defender/4542861).
+
 The device-driver audit also reviews registered kernel-driver services whose image
 is named `WinNotify.sys` or `msft.sys`. It reports service state, image path,
 SHA-256, file version, and signature details. Only a SHA-256 match to the
