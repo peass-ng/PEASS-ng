@@ -2,14 +2,14 @@
 # ID: kernel_cve_registry_checks
 # Author: Carlos Polop, HT Bot
 # Last Update: 21-12-2026
-# Description: Evaluate declared kernel CVE rules and passively review Use-After-Rebirth running-kernel version candidates.
+# Description: Evaluate declared kernel CVE rules and passively review Use-After-Rebirth and DirtyWrap running-kernel candidates.
 # Description: Data source chunks KERNEL_CVE_DATA_1..26 are capped to 25 rows each.
 # License: GNU GPL
 # Version: 1.1
-# Functions Used: echo_not_found, print_3title, print_info, print_list
+# Functions Used: echo_not_found, lp_version_lt, print_3title, print_info, print_list
 # Global Variables: $E, $KERNEL_CVE_DATA_1, $KERNEL_CVE_DATA_2, $KERNEL_CVE_DATA_3, $KERNEL_CVE_DATA_4, $KERNEL_CVE_DATA_5, $KERNEL_CVE_DATA_6, $KERNEL_CVE_DATA_7, $KERNEL_CVE_DATA_8, $KERNEL_CVE_DATA_9, $KERNEL_CVE_DATA_10, $KERNEL_CVE_DATA_11, $KERNEL_CVE_DATA_12, $KERNEL_CVE_DATA_13, $KERNEL_CVE_DATA_14, $KERNEL_CVE_DATA_15, $KERNEL_CVE_DATA_16, $KERNEL_CVE_DATA_17, $KERNEL_CVE_DATA_18, $KERNEL_CVE_DATA_19, $KERNEL_CVE_DATA_20, $KERNEL_CVE_DATA_21, $KERNEL_CVE_DATA_22, $KERNEL_CVE_DATA_23, $KERNEL_CVE_DATA_24, $KERNEL_CVE_DATA_25, $KERNEL_CVE_DATA_26, $ROOT_FOLDER, $SEARCH_IN_FOLDER, $SED_GREEN, $SED_RED_YELLOW
 # Initial Functions: echo_not_found, print_3title, print_info, print_list
-# Generated Global Variables: $KERNEL_CVE_CFG_FILE, $KERNEL_CVE_CFG_SOURCE, $KERNEL_CVE_CFG_LINE, $KERNEL_CVE_CFG_KEY, $KERNEL_CVE_CFG_EXPR, $KERNEL_CVE_CFG_EXPECT, $KERNEL_CVE_CFG_OP, $KERNEL_CVE_CFG_CUR, $KERNEL_CVE_SYS_EXPR, $KERNEL_CVE_SYS_KEY, $KERNEL_CVE_SYS_OP, $KERNEL_CVE_SYS_VAL, $KERNEL_CVE_SYS_CUR, $KERNEL_CVE_REQS, $KERNEL_CVE_REQ, $KERNEL_CVE_REQ_LINES, $KERNEL_CVE_ID, $KERNEL_CVE_ID_NORM, $KERNEL_CVE_NAME, $KERNEL_CVE_TAGS, $KERNEL_CVE_RANK, $KERNEL_CVE_COMMENTS, $KERNEL_CVE_EXPL, $KERNEL_CVE_VERS, $KERNEL_CVE_VER_LINES, $KERNEL_CVE_ALT, $KERNEL_CVE_MIL, $KERNEL_CVE_TOKEN_OK, $KERNEL_CVE_MATCHES, $KERNEL_CVE_KERNEL_RELEASE, $KERNEL_CVE_KERNEL_VERSION, $KERNEL_CVE_KERNEL_ARCH, $KERNEL_CVE_KERNEL_OS, $KERNEL_CVE_VER, $KERNEL_CVE_OP, $KERNEL_CVE_REQVER, $KERNEL_CVE_CURVER, $KERNEL_CVE_CMP, $KERNEL_CVE_PRINT_ID, $KERNEL_CVE_PRINT_REASON, $KERNEL_CVE_ID_RAW, $KERNEL_CVE_ID_ITEM, $KERNEL_CVE_ID_OUT, $KERNEL_CVE_ALL_DATA, $KERNEL_CVE_PRINT_LINE, $kercve_uar_base, $kercve_uar_fixed, $kercve_uar_tcp, $kercve_uar_ipv6
+# Generated Global Variables: $KERNEL_CVE_CFG_FILE, $KERNEL_CVE_CFG_SOURCE, $KERNEL_CVE_CFG_LINE, $KERNEL_CVE_CFG_KEY, $KERNEL_CVE_CFG_EXPR, $KERNEL_CVE_CFG_EXPECT, $KERNEL_CVE_CFG_OP, $KERNEL_CVE_CFG_CUR, $KERNEL_CVE_REQS, $KERNEL_CVE_REQ, $KERNEL_CVE_REQ_LINES, $KERNEL_CVE_ID, $KERNEL_CVE_ID_NORM, $KERNEL_CVE_NAME, $KERNEL_CVE_TAGS, $KERNEL_CVE_RANK, $KERNEL_CVE_COMMENTS, $KERNEL_CVE_EXPL, $KERNEL_CVE_VERS, $KERNEL_CVE_VER_LINES, $KERNEL_CVE_ALT, $KERNEL_CVE_MIL, $KERNEL_CVE_TOKEN_OK, $KERNEL_CVE_MATCHES, $KERNEL_CVE_KERNEL_RELEASE, $KERNEL_CVE_KERNEL_VERSION, $KERNEL_CVE_KERNEL_ARCH, $KERNEL_CVE_KERNEL_OS, $KERNEL_CVE_VER, $KERNEL_CVE_OP, $KERNEL_CVE_REQVER, $KERNEL_CVE_CURVER, $KERNEL_CVE_CMP, $KERNEL_CVE_PRINT_ID, $KERNEL_CVE_PRINT_REASON, $KERNEL_CVE_ID_RAW, $KERNEL_CVE_ID_ITEM, $KERNEL_CVE_ID_OUT, $KERNEL_CVE_ALL_DATA, $KERNEL_CVE_PRINT_LINE, $kercve_uar_base, $kercve_uar_fixed, $kercve_uar_tcp, $kercve_uar_ipv6, $kercve_dw_base, $kercve_dw_fixed, $kercve_dw_release, $kercve_dw_module, $kercve_dw_rule, $kercve_dw_rule_count, $KERNEL_CVE_SYS_EXPR, $KERNEL_CVE_SYS_KEY, $KERNEL_CVE_SYS_OP, $KERNEL_CVE_SYS_VAL, $KERNEL_CVE_SYS_CUR
 # Fat linpeas: 0
 # Small linpeas: 1
 
@@ -91,6 +91,85 @@ kercve_check_use_after_rebirth() {
     print_list "CVE-2026-143204 (TCP role transitions) .... $kercve_uar_tcp\n" | sed -${E} "s,candidate,${SED_RED_YELLOW},"
     print_list "CVE-2026-143466 (IPV6_ADDRFORM) ........ $kercve_uar_ipv6\n" | sed -${E} "s,candidate,${SED_RED_YELLOW},"
     print_list "Running kernel: $(uname -r 2>/dev/null). Upstream-version lead only; check vendor backports and livepatch status before treating as vulnerable.\n"
+}
+
+# Upstream boundaries are leads, not a verdict on vendor backports or livepatch.
+# RHEL 8's 4.18 kernel is included because the vulnerable kTLS code was backported.
+kercve_dirtywrap_status() {
+    kercve_dw_release=$1
+    kercve_dw_base=${kercve_dw_release%%[+-]*}
+    printf '%s\n' "$kercve_dw_base" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { printf 'unknown\n'; return; }
+    if lp_version_lt "$kercve_dw_base" 4.20.0; then
+        case "$kercve_dw_release" in
+            4.18.0-*el8*) printf 'candidate\n' ;;
+            *) printf 'not-affected-upstream\n' ;;
+        esac
+        return
+    fi
+    if ! lp_version_lt "$kercve_dw_base" 7.4.0; then
+        case "$kercve_dw_release" in
+            7.4.0-rc[1-5]|7.4.0-rc[1-5]-*) printf 'candidate\n' ;;
+            *) printf 'fixed-upstream\n' ;;
+        esac
+        return
+    fi
+    kercve_dw_fixed=
+    case "$kercve_dw_base" in
+        6.1.*) kercve_dw_fixed=6.1.195 ;;
+        6.6.*) kercve_dw_fixed=6.6.165 ;;
+        6.12.*) kercve_dw_fixed=6.12.122 ;;
+        6.18.*) kercve_dw_fixed=6.18.68 ;;
+        7.3.*) kercve_dw_fixed=7.3.9 ;;
+    esac
+    if [ -n "$kercve_dw_fixed" ] && ! lp_version_lt "$kercve_dw_base" "$kercve_dw_fixed"; then
+        printf 'fixed-upstream\n'
+    else
+        printf 'candidate\n'
+    fi
+}
+
+kercve_dirtywrap_module_state() {
+    # /sys/module also covers built-in kTLS, which cannot be blacklisted.
+    if [ -d /sys/module/tls ] || grep -q '^tls[[:space:]]' /proc/modules 2>/dev/null; then
+        printf 'loaded\n'
+        return
+    fi
+    command -v modinfo >/dev/null 2>&1 || { printf 'unknown\n'; return; }
+    kercve_dw_module=$(modinfo -n tls 2>/dev/null) || { printf 'unavailable\n'; return; }
+    [ -n "$kercve_dw_module" ] || { printf 'unavailable\n'; return; }
+    case "$kercve_dw_module" in
+        '(builtin)') printf 'built-in\n'; return ;;
+    esac
+    [ "$(cat /proc/sys/kernel/modules_disabled 2>/dev/null)" = 1 ] && { printf 'hard-disabled\n'; return; }
+    # A hard install override blocks ordinary autoload (blacklist alone does not).
+    kercve_dw_rule_count=0
+    for kercve_dw_rule in /etc/modprobe.d/*.conf /run/modprobe.d/*.conf /usr/lib/modprobe.d/*.conf /lib/modprobe.d/*.conf; do
+        [ -f "$kercve_dw_rule" ] && [ -r "$kercve_dw_rule" ] || continue
+        kercve_dw_rule_count=$((kercve_dw_rule_count + 1))
+        [ "$kercve_dw_rule_count" -le 64 ] || { printf 'unknown\n'; return; }
+        [ "$(wc -c < "$kercve_dw_rule" 2>/dev/null)" -le 65536 ] 2>/dev/null || continue
+        if grep -Eq '^[[:space:]]*install[[:space:]]+tls[[:space:]]+(/usr)?/bin/(true|false)([[:space:]#]|$)' "$kercve_dw_rule" 2>/dev/null; then
+            printf 'hard-disabled\n'
+            return
+        fi
+    done
+    printf 'loadable\n'
+}
+
+kercve_check_dirtywrap() {
+    [ -z "$SEARCH_IN_FOLDER" ] && [ "${ROOT_FOLDER:-/}" = / ] || return 0
+    [ "$(uname -s 2>/dev/null)" = Linux ] || return 0
+    kercve_dw_release=$(uname -r 2>/dev/null) || return 0
+    [ "$(kercve_dirtywrap_status "$kercve_dw_release")" = candidate ] || return 0
+    kercve_dw_module=$(kercve_dirtywrap_module_state)
+    case "$kercve_dw_module" in loaded|built-in|loadable) ;; *) return 0 ;; esac
+
+    print_3title 'DirtyWrap kTLS page-cache LPE candidate (CVE-2026-145930)' 'T1068'
+    print_info 'https://access.redhat.com/security/vulnerabilities/RHSB-2026-024'
+    print_info 'https://agus.red/DirtyWrap'
+    printf 'Running kernel: %s (upstream candidate; vendor backport/livepatch unverified)\n' "$kercve_dw_release"
+    printf 'kTLS: %s; read-only file page-cache corruption can yield root via setuid files.\n' "$kercve_dw_module"
+    printf '%s\n' 'Verify the running vendor kernel fix and kTLS mitigation; no socket, module or file was changed.'
 }
 
 kercve_get_cfg_line() {
