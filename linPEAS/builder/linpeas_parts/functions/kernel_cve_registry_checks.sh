@@ -1,11 +1,11 @@
 # Title: Function - kernel_cve_registry_checks
 # ID: kernel_cve_registry_checks
-# Author: Carlos Polop
-# Last Update: 14-12-2026
+# Author: Carlos Polop, HT Bot
+# Last Update: 21-12-2026
 # Description: Evaluate declared kernel CVE rules and passively review Use-After-Rebirth running-kernel version candidates.
 # Description: Data source chunks KERNEL_CVE_DATA_1..26 are capped to 25 rows each.
 # License: GNU GPL
-# Version: 1.0
+# Version: 1.1
 # Functions Used: echo_not_found, print_3title, print_info, print_list
 # Global Variables: $E, $KERNEL_CVE_DATA_1, $KERNEL_CVE_DATA_2, $KERNEL_CVE_DATA_3, $KERNEL_CVE_DATA_4, $KERNEL_CVE_DATA_5, $KERNEL_CVE_DATA_6, $KERNEL_CVE_DATA_7, $KERNEL_CVE_DATA_8, $KERNEL_CVE_DATA_9, $KERNEL_CVE_DATA_10, $KERNEL_CVE_DATA_11, $KERNEL_CVE_DATA_12, $KERNEL_CVE_DATA_13, $KERNEL_CVE_DATA_14, $KERNEL_CVE_DATA_15, $KERNEL_CVE_DATA_16, $KERNEL_CVE_DATA_17, $KERNEL_CVE_DATA_18, $KERNEL_CVE_DATA_19, $KERNEL_CVE_DATA_20, $KERNEL_CVE_DATA_21, $KERNEL_CVE_DATA_22, $KERNEL_CVE_DATA_23, $KERNEL_CVE_DATA_24, $KERNEL_CVE_DATA_25, $KERNEL_CVE_DATA_26, $ROOT_FOLDER, $SEARCH_IN_FOLDER, $SED_GREEN, $SED_RED_YELLOW
 # Initial Functions: echo_not_found, print_3title, print_info, print_list
@@ -18,7 +18,7 @@ KERNEL_CVE_ALT=""
 KERNEL_CVE_MIL=""
 
 kercve_norm_ver() {
-    printf "%s" "$1" | tr '-' '.' | sed 's/[^0-9.].*$//' | sed 's/\.\./\./g' | sed 's/^\.//' | sed 's/\.$//'
+    printf "%s" "$1" | sed 'y/-/./;s/[^0-9.].*$//;s/\.\./\./g;s/^\.//;s/\.$//'
 }
 
 kercve_ver_cmp() {
