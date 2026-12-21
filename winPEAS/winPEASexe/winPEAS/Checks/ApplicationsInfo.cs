@@ -113,6 +113,7 @@ namespace winPEAS.Checks
                 PrintDockerDesktopVersionRisk();
                 PrintCheckmkAgentVersionRisk();
                 PrintVeeamBackupVersionRisk();
+                PrintVmwareToolsVersionRisk();
                 PrintPdf24RepairPrerequisites();
                 PrintLansweeperConfigMetadata();
                 SortedDictionary<string, Dictionary<string, string>> installedAppsPerms = InstalledApps.GetInstalledAppsPerms();
@@ -202,6 +203,91 @@ namespace winPEAS.Checks
                     default:
                         Beaprint.InfoPrint("    PDF24 Creator " + versions + ": installer version status unknown or conflicting; no repair conclusion.");
                         break;
+                }
+            }
+        }
+
+        internal enum VmwareToolsVersionStatus
+        {
+            Unknown,
+            Candidate,
+            Fixed
+        }
+
+        internal static VmwareToolsVersionStatus ClassifyVmwareToolsVersion(string versionText)
+        {
+            // VMSA-2025-0005 lists Windows VMware Tools 11.x and 12.x below
+            // 12.5.1. The 32-bit component has a different version, so compare
+            // the installed product's DisplayVersion, not a DLL file version.
+            if (string.IsNullOrWhiteSpace(versionText) || versionText.Length > 64 ||
+                !Regex.IsMatch(versionText.Trim(), @"^[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?$"))
+            {
+                return VmwareToolsVersionStatus.Unknown;
+            }
+
+            Version version;
+            if (!Version.TryParse(versionText.Trim(), out version))
+            {
+                return VmwareToolsVersionStatus.Unknown;
+            }
+            if (version.Major == 11 || version.Major == 12)
+            {
+                return version.CompareTo(new Version(12, 5, 1)) < 0
+                    ? VmwareToolsVersionStatus.Candidate : VmwareToolsVersionStatus.Fixed;
+            }
+            return version.Major >= 13 ? VmwareToolsVersionStatus.Fixed : VmwareToolsVersionStatus.Unknown;
+        }
+
+        private static void PrintVmwareToolsVersionRisk()
+        {
+            const string uninstallPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (RegistryView view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+            {
+                try
+                {
+                    using (var hive = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view))
+                    using (var uninstall = hive.OpenSubKey(uninstallPath))
+                    {
+                        if (uninstall == null) continue;
+                        string[] subkeys = uninstall.GetSubKeyNames();
+                        for (int i = 0; i < subkeys.Length && i < 4096; i++)
+                        {
+                            try
+                            {
+                                using (var app = uninstall.OpenSubKey(subkeys[i]))
+                                {
+                                    if (app == null || !string.Equals(
+                                        Convert.ToString(app.GetValue("DisplayName"))?.Trim(),
+                                        "VMware Tools", StringComparison.OrdinalIgnoreCase)) continue;
+
+                                    string version = Convert.ToString(app.GetValue("DisplayVersion")) ?? "";
+                                    if (!seen.Add(version)) continue;
+                                    switch (ClassifyVmwareToolsVersion(version))
+                                    {
+                                        case VmwareToolsVersionStatus.Candidate:
+                                            Beaprint.BadPrint("    VMware Tools " + version.Trim() + ": version predates the CVE-2025-22230 fix (12.5.1). An unprivileged guest user may perform high-privilege operations. Confirm the installed package and VGAuth service state.");
+                                            break;
+                                        case VmwareToolsVersionStatus.Fixed:
+                                            Beaprint.GoodPrint("    VMware Tools " + version.Trim() + ": installed product version is at or above the CVE-2025-22230 fixed release; confirm running components were updated.");
+                                            break;
+                                        default:
+                                            Beaprint.InfoPrint("    VMware Tools installed, but CVE-2025-22230 patch status is unknown from its product version.");
+                                            break;
+                                    }
+                                    Beaprint.LinkPrint("https://support.broadcom.com/web/ecx/support-content-notification/-/external/content/SecurityAdvisories/0/25518", "VMware VMSA-2025-0005 advisory");
+                                }
+                            }
+                            catch (Exception)
+                            {
+                                // One unreadable uninstall entry must not hide the others.
+                            }
+                        }
+                    }
+                }
+                catch (Exception)
+                {
+                    // A missing or inaccessible registry view is optional.
                 }
             }
         }
