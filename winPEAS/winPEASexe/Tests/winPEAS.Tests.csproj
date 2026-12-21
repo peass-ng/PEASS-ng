@@ -122,6 +122,7 @@
     <Compile Include="ChecksArgumentEdgeCasesTests.cs" />
     <Compile Include="CheckmkAgentVersionTests.cs" />
     <Compile Include="VeeamBackupVersionTests.cs" />
+    <Compile Include="VmwareToolsVersionTests.cs" />
     <Compile Include="ClfsAuthenticationTests.cs" />
     <Compile Include="PointAndPrintPolicyTests.cs" />
     <Compile Include="SmbLoopbackSigningTests.cs" />
