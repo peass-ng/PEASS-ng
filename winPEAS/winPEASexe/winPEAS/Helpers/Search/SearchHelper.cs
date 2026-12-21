@@ -500,61 +500,17 @@ namespace winPEAS.Helpers.Search
 
         internal static List<string> SearchCurrentUserDocs()
         {
-            var result = new List<string>();
-
-            var allowedRegexp = new List<string>
-            {
-                ".*diagram.*",
-            };
-
-            var allowedExtensions = new HashSet<string>()
-            {
-                ".doc",
-                ".docx",
-                ".vsd",
-                ".xls",
-                ".xlsx",
-                ".pdf",
-            };
-
-            foreach (var file in RootDirCurrentUser)
-            {
-                if (!file.IsDirectory)
-                {
-                    string extLower = file.Extension.ToLower();
-                    string nameLower = file.Filename.ToLower();
-
-                    if (allowedExtensions.Contains(extLower))
-                    {
-                        result.Add(file.FullPath);
-                    }
-                    else
-                    {
-                        foreach (var pattern in allowedRegexp)
-                        {
-                            if (Regex.IsMatch(nameLower, pattern, RegexOptions.IgnoreCase))
-                            {
-                                result.Add(file.FullPath);
-
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-
-            return result;
+            return SearchDocs(RootDirCurrentUser);
         }
 
         internal static List<string> SearchUsersDocs()
         {
+            return SearchDocs(RootDirUsers);
+        }
+
+        private static List<string> SearchDocs(List<CustomFileInfo> files)
+        {
             var result = new List<string>();
-
-            var allowedRegexp = new List<string>
-            {
-                ".*diagram.*",
-            };
-
             var allowedExtensions = new HashSet<string>()
             {
                 ".doc",
@@ -565,28 +521,17 @@ namespace winPEAS.Helpers.Search
                 ".pdf",
             };
 
-            foreach (var file in RootDirUsers)
+            foreach (var file in files)
             {
                 if (!file.IsDirectory)
                 {
                     string extLower = file.Extension.ToLower();
                     string nameLower = file.Filename.ToLower();
 
-                    if (allowedExtensions.Contains(extLower))
+                    if (allowedExtensions.Contains(extLower) ||
+                        Regex.IsMatch(nameLower, ".*diagram.*", RegexOptions.IgnoreCase))
                     {
                         result.Add(file.FullPath);
-                    }
-                    else
-                    {
-                        foreach (var pattern in allowedRegexp)
-                        {
-                            if (Regex.IsMatch(nameLower, pattern, RegexOptions.IgnoreCase))
-                            {
-                                result.Add(file.FullPath);
-
-                                break;
-                            }
-                        }
                     }
                 }
             }

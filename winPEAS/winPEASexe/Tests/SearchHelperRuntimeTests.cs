@@ -80,6 +80,54 @@ namespace winPEAS.Tests
         }
 
         [TestMethod]
+        public void DocumentSearchKeepsScopeOrderAndSingleDiagramPattern()
+        {
+            var oldUsers = SearchHelper.RootDirUsers;
+            var oldCurrentUser = SearchHelper.RootDirCurrentUser;
+            try
+            {
+                SearchHelper.RootDirUsers = new List<CustomFileInfo>
+                {
+                    new CustomFileInfo("notes.DOCX", ".DOCX", "users-doc", 0, false),
+                    new CustomFileInfo("architecture-DiAgRaM.txt", ".txt", "users-diagram", 0, false),
+                    new CustomFileInfo("diagram.pdf", ".pdf", "users-both", 0, false),
+                    new CustomFileInfo("other.txt", ".txt", "users-other", 0, false),
+                    new CustomFileInfo("diagram", ".txt", "users-directory", 0, true),
+                    new CustomFileInfo("notes.DOCX", ".DOCX", "users-doc", 0, false)
+                };
+                SearchHelper.RootDirCurrentUser = new List<CustomFileInfo>
+                {
+                    new CustomFileInfo("personal.PDF", ".PDF", "current-pdf", 0, false),
+                    new CustomFileInfo("nonmatch.txt", ".txt", "current-other", 0, false)
+                };
+
+                CollectionAssert.AreEqual(
+                    new[] { "users-doc", "users-diagram", "users-both", "users-doc" },
+                    SearchHelper.SearchUsersDocs());
+                CollectionAssert.AreEqual(new[] { "current-pdf" }, SearchHelper.SearchCurrentUserDocs());
+
+                SearchHelper.RootDirUsers = new List<CustomFileInfo>
+                {
+                    new CustomFileInfo(null, ".pdf", "malformed", 0, false)
+                };
+                Assert.ThrowsException<NullReferenceException>(() => SearchHelper.SearchUsersDocs());
+
+                SearchHelper.RootDirUsers = new List<CustomFileInfo>
+                {
+                    new CustomFileInfo("diagram.txt", null, "malformed-extension", 0, false)
+                };
+                Assert.ThrowsException<NullReferenceException>(() => SearchHelper.SearchUsersDocs());
+                SearchHelper.RootDirUsers.Clear();
+                CollectionAssert.AreEqual(new string[0], SearchHelper.SearchUsersDocs());
+            }
+            finally
+            {
+                SearchHelper.RootDirUsers = oldUsers;
+                SearchHelper.RootDirCurrentUser = oldCurrentUser;
+            }
+        }
+
+        [TestMethod]
         public void FileInventoryEmitsOneDirectoryRecordForRepeatedFiles()
         {
             string root = Path.Combine(Path.GetTempPath(), "winpeas-inventory-" + Guid.NewGuid().ToString("N"));
