@@ -70,7 +70,7 @@ namespace winPEAS._3rdParty.SQLite.src
       public KeyInfo pKeyInfo;     /* Used when p4type is P4_KEYINFO */
       public int[] ai;             /* Used when p4type is P4_INTARRAY */
       public dxDel pFuncDel;       /* Used when p4type is P4_FUNCDEL */
-    } ;
+    }
     public class VdbeOp
     {
       public u8 opcode;           /* What operation to perform */

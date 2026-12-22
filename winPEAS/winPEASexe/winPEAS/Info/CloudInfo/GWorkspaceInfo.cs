@@ -43,22 +43,22 @@ namespace winPEAS.Info.CloudInfo
                 workspaceRegValues.Add($"    Token Handle{i}", Helpers.Registry.RegistryHelper.GetRegValue("HKLM", @"SOFTWARE\Google\GCPW\Users\" + users[i], @"th"));
             }
 
-            string[] users3 = Helpers.Registry.RegistryHelper.GetRegSubkeys("HCKU", @"SOFTWARE\Google\Accounts");
+            string[] users3 = Helpers.Registry.RegistryHelper.GetRegSubkeys("HKCU", @"SOFTWARE\Google\Accounts");
             if (users3.Length > 0)
             {
-                workspaceRegValues.Add($"HKU Workspace user", System.Security.Principal.WindowsIdentity.GetCurrent().Name);
+                workspaceRegValues.Add("HKCU Workspace user", System.Security.Principal.WindowsIdentity.GetCurrent().Name);
             }
                 
             for (int i = 0; i < users3.Length; i++)
             {
-                workspaceRegValues.Add($"    HKU-Email{i}", Helpers.Registry.RegistryHelper.GetRegValue("HCKU", @"SOFTWARE\Google\Accounts\"+ users3[i], @"email"));
+                workspaceRegValues.Add($"    HKCU-Email{i}", Helpers.Registry.RegistryHelper.GetRegValue("HKCU", @"SOFTWARE\Google\Accounts\" + users3[i], @"email"));
                 string refreshTokenPath = @"HKEY_CURRENT_USER\SOFTWARE\Google\Accounts\" + users3[i];
-                byte[] refreshTokenB = (byte[])Registry.GetValue(refreshTokenPath, @"refresh_token", null);
-                if (refreshTokenB.Length > 0)
+                byte[] refreshTokenB = Registry.GetValue(refreshTokenPath, @"refresh_token", null) as byte[];
+                if (refreshTokenB != null && refreshTokenB.Length > 0)
                 {
                     string refreshTokenDecrypted = DecryptRegRefreshToken(refreshTokenPath);
                     if (refreshTokenDecrypted.Length > 0)
-                        workspaceRegValues.Add($"    HKU-Refresh Token{i}", refreshTokenDecrypted);
+                        workspaceRegValues.Add($"    HKCU-Refresh Token{i}", refreshTokenDecrypted);
                 }
             }
 
@@ -140,12 +140,16 @@ namespace winPEAS.Info.CloudInfo
         static List<EndpointData> GetRefreshToken()
         {
             string chromeLocalStatePath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) + @"\Google\Chrome\User Data\Local State";
+            List<EndpointData> endpointDataList = new List<EndpointData>();
+            if (!File.Exists(chromeLocalStatePath))
+                return endpointDataList;
+
             string masterKey = GetMasterKey(chromeLocalStatePath);
 
-            string[] chromeProfilePaths = Directory.GetDirectories(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) + @"\Google\Chrome\User Data\", "Defaul*");
-            string[] chromeExtraProfilePaths = Directory.GetDirectories(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) + @"\Google\Chrome\User Data\", "Profile*");
+            string chromeUserDataPath = Path.GetDirectoryName(chromeLocalStatePath);
+            string[] chromeProfilePaths = Directory.GetDirectories(chromeUserDataPath, "Default*");
+            string[] chromeExtraProfilePaths = Directory.GetDirectories(chromeUserDataPath, "Profile*");
             string[] chromeAllProfilePaths = chromeProfilePaths.Concat(chromeExtraProfilePaths).ToArray();
-            string[] refreshTokens = new string[0];
 
             foreach (string profilePath in chromeAllProfilePaths)
             {
@@ -153,23 +157,19 @@ namespace winPEAS.Info.CloudInfo
 
                 if (File.Exists(webDataPath))
                 {
-                    refreshTokens = ExtractRefreshTokens(webDataPath, masterKey);
+                    foreach (string token in ExtractRefreshTokens(webDataPath, masterKey))
+                    {
+                        endpointDataList.Add(new EndpointData
+                        {
+                            EndpointName = $"Token{endpointDataList.Count}",
+                            Data = token.Trim(),
+                            IsAttackVector = true
+                        });
+                    }
                 }
             }
 
-            List<EndpointData> _endpointDataList = new List<EndpointData>();
-
-            for (int i = 0; i < refreshTokens.Length; i++)
-            {
-                _endpointDataList.Add(new EndpointData()
-                {
-                    EndpointName = $"Token{i}" ,
-                    Data = refreshTokens[i].Trim(),
-                    IsAttackVector = true
-                });
-            }
-
-            return _endpointDataList;
+            return endpointDataList;
         }
 
         private static string GetMasterKey(string localStatePath)
@@ -236,7 +236,7 @@ namespace winPEAS.Info.CloudInfo
             byte[] versionPrefixBytes = Encoding.ASCII.GetBytes(versionPrefix);
 
             // Check the prefix
-            if (ciphertext.Length < versionPrefixBytes.Length ||
+            if (ciphertext == null || ciphertext.Length < versionPrefixBytes.Length + nonceLength + macLength ||
                 !IsPrefixMatch(ciphertext, versionPrefixBytes))
             {
                 throw new ArgumentException("Invalid encryption version prefix.");
@@ -251,28 +251,19 @@ namespace winPEAS.Info.CloudInfo
             byte[] encryptedData = new byte[ciphertext.Length - encryptedDataStartIndex];
             Array.Copy(ciphertext, encryptedDataStartIndex, encryptedData, 0, encryptedData.Length);
 
-            // Split the mac and actual ciphertext
-            byte[] mac = new byte[macLength];
-            Array.Copy(encryptedData, encryptedData.Length - macLength, mac, 0, macLength);
-
-            byte[] actualCiphertext = new byte[encryptedData.Length - macLength];
-            Array.Copy(encryptedData, 0, actualCiphertext, 0, actualCiphertext.Length);
-
             // Perform the decryption using Bouncy Castle
             try
             {
                 GcmBlockCipher gcm = new GcmBlockCipher(new Org.BouncyCastle.Crypto.Engines.AesEngine());
                 AeadParameters parameters = new AeadParameters(new KeyParameter(key), macLength * 8, nonce);
-                gcm.Init(true, parameters);
+                gcm.Init(false, parameters);
 
-                byte[] plaintext = new byte[gcm.GetOutputSize(actualCiphertext.Length)];
-                int len = gcm.ProcessBytes(actualCiphertext, 0, actualCiphertext.Length, plaintext, 0);
+                // GCM expects the authentication tag at the end of the ciphertext.
+                byte[] plaintext = new byte[gcm.GetOutputSize(encryptedData.Length)];
+                int len = gcm.ProcessBytes(encryptedData, 0, encryptedData.Length, plaintext, 0);
                 int len2 = gcm.DoFinal(plaintext, len);
 
-                string plaintextString = Encoding.ASCII.GetString(plaintext, 0, len+len2-mac.Length);
-                
-
-                return plaintextString;
+                return Encoding.UTF8.GetString(plaintext, 0, len + len2);
             }
             catch (InvalidCipherTextException ex)
             {

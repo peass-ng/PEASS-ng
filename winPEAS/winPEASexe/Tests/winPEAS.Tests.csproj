@@ -167,6 +167,7 @@
     <Compile Include="RemoteDesktopPlusProfilesTests.cs" />
     <Compile Include="SolarPuttyFilePathTests.cs" />
     <Compile Include="GiteaAndVisualStudioCandidateTests.cs" />
+    <Compile Include="GWorkspaceTokenDecryptionTests.cs" />
     <Compile Include="OpenfireEmbeddedDatabaseTests.cs" />
     <Compile Include="MinecraftPluginJarCatalogTests.cs" />
     <Compile Include="TeamCityChangePatchCatalogTests.cs" />
