@@ -277,7 +277,14 @@ namespace winPEAS.Helpers
 
         internal static void NoColorPrint(string message)
         {
-            AnsiPrint(message, new Dictionary<string, string>());
+            // Preserve AnsiPrint's whitespace filtering and per-line writes without a color map.
+            if (message.Trim().Length > 0)
+            {
+                foreach (string line in message.Split('\n'))
+                {
+                    Console.WriteLine(line);
+                }
+            }
         }
 
         static string Regexansi(string to_match, string color, string rgxp)

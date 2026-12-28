@@ -109,6 +109,7 @@
     <Compile Include="SqlSetupConfigurationIndicatorTests.cs" />
     <Compile Include="ArgumentParsingTests.cs" />
     <Compile Include="CredentialFileColorPatternTests.cs" />
+    <Compile Include="BeaprintTests.cs" />
     <Compile Include="AIStorageAuditTests.cs" />
     <Compile Include="AutoLogonTests.cs" />
     <Compile Include="FixedBuildIndicatorTests.cs" />
