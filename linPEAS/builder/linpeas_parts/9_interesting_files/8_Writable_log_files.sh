@@ -1,12 +1,12 @@
 # Title: Interesting Files - Writable log files
 # ID: IF_Writable_log_files
 # Author: Carlos Polop
-# Last Update: 22-08-2023
-# Description: Writable log files
+# Last Update: 28-12-2026
+# Description: Writable log files and passive root rsyslog omusrmsg exposure review
 # License: GNU GPL
-# Version: 1.0
-# Mitre: T1070.002
-# Functions Used: echo_not_found, print_2title, print_info
+# Version: 1.1
+# Mitre: T1070.002,T1068
+# Functions Used: checkRsyslogOmusrmsgCVE2026151656, echo_not_found, print_2title, print_info
 # Global Variables: $IAMROOT, $ROOT_FOLDER, $Wfolders
 # Initial Functions:
 # Generated Global Variables: $lastWlogFolder, $logfind, $log
@@ -40,6 +40,8 @@ elif [ -f "/etc/syslog.conf" ]; then
 else
     echo_not_found "syslog configuration"
 fi
+
+checkRsyslogOmusrmsgCVE2026151656
 
 
 # Check auditd configuration
