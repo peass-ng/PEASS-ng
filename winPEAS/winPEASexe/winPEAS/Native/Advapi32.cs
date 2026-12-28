@@ -249,6 +249,17 @@ namespace winPEAS.Native
             ref uint cchReferencedDomainName,
             out SID_NAME_USE peUse);
 
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        internal static extern int RegEnumKeyExW(
+            SafeRegistryHandle hKey,
+            uint dwIndex,
+            StringBuilder lpName,
+            ref uint lpcchName,
+            IntPtr lpReserved,
+            IntPtr lpClass,
+            IntPtr lpcchClass,
+            IntPtr lpftLastWriteTime);
+
         // P/Invoke declaration for RegQueryValueExW
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         public static extern int RegQueryValueExW(
