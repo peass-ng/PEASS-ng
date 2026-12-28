@@ -104,6 +104,7 @@
     <Compile Include="BitLockerDataAndRecoveryArtifactTests.cs" />
     <Compile Include="PasswordSafeFileSelectorTests.cs" />
     <Compile Include="TeamViewerRegistryArtifactsTests.cs" />
+    <Compile Include="WinScpRegistryCredentialsTests.cs" />
     <Compile Include="NsclientConfigCatalogTests.cs" />
     <Compile Include="SqlSetupConfigurationIndicatorTests.cs" />
     <Compile Include="ArgumentParsingTests.cs" />

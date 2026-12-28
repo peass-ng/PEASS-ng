@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 using winPEAS.Helpers;
 using winPEAS.Helpers.Registry;
 using winPEAS.Helpers.Search;
@@ -18,6 +19,7 @@ using winPEAS.InterestingFiles;
 using winPEAS.KnownFileCreds;
 using winPEAS.KnownFileCreds.Slack;
 using winPEAS.KnownFileCreds.SuperPutty;
+using winPEAS.Native;
 
 namespace winPEAS.Checks
 {
@@ -596,6 +598,112 @@ namespace winPEAS.Checks
             {
                 Beaprint.PrintException(ex.Message);
             }
+
+            PrintWinScpSavedPasswords();
+        }
+
+        // WinSCP's installed default is per-user registry storage. HKCU\Software
+        // (outside Classes) is shared between WOW64 views, so do not double-count it.
+        internal const string WinScpRegistryPath = @"Software\Martin Prikryl\WinSCP 2";
+        internal const int WinScpSessionLimit = 64;
+        internal static readonly string[] WinScpPasswordValueNames =
+        {
+            "Password", "ProxyPasswordEnc", "TunnelPassword"
+        };
+
+        internal static bool? AssessWinScpMasterPassword(int result, uint type, uint size, byte[] data)
+        {
+            if (result == 2) return false; // ERROR_FILE_NOT_FOUND: vendor default is disabled.
+            if (result != 0 || type != 4 || size != 4 || data == null || data.Length != 4)
+                return null; // Only a successfully read REG_DWORD establishes the setting.
+            return BitConverter.ToUInt32(data, 0) != 0;
+        }
+
+        internal static bool IsWinScpPasswordArtifact(int result, uint type, uint size, bool? masterPassword)
+        {
+            // REG_SZ with more than a UTF-16 terminator. Contents/validity are not tested.
+            return masterPassword == false && result == 0 && type == 1 && size > 2 && size % 2 == 0;
+        }
+
+        private static void PrintWinScpSavedPasswords()
+        {
+            int artifacts = 0;
+            bool partial = false;
+            bool limited = false;
+            try
+            {
+                using (RegistryKey root = RegistryHelper.GetReg("HKCU", WinScpRegistryPath))
+                {
+                    if (root == null) return;
+                    bool? masterPassword = false;
+                    using (RegistryKey security = root.OpenSubKey(@"Configuration\Security", false))
+                    {
+                        if (security != null)
+                        {
+                            byte[] flag = new byte[4];
+                            uint size = 4;
+                            uint type;
+                            int result = Advapi32.RegQueryValueExW(security.Handle, "UseMasterPassword",
+                                IntPtr.Zero, out type, flag, ref size);
+                            masterPassword = AssessWinScpMasterPassword(result, type, size, flag);
+                        }
+                    }
+                    if (masterPassword == true) return;
+                    if (!masterPassword.HasValue)
+                    {
+                        Beaprint.GrayPrint("    WinSCP master-password setting is unreadable or malformed; saved-password exposure is unknown.");
+                        return;
+                    }
+
+                    using (RegistryKey sessions = root.OpenSubKey("Sessions", false))
+                    {
+                        if (sessions == null) return;
+                        for (uint index = 0; index < WinScpSessionLimit; index++)
+                        {
+                            var name = new StringBuilder(256); // Maximum registry key component + terminator.
+                            uint length = (uint)name.Capacity;
+                            int result = Advapi32.RegEnumKeyExW(sessions.Handle, index, name, ref length,
+                                IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+                            if (result == 259) break; // ERROR_NO_MORE_ITEMS
+                            if (result != 0)
+                            {
+                                partial = true;
+                                continue;
+                            }
+                            if (index == WinScpSessionLimit - 1) limited = true;
+                            try
+                            {
+                                using (RegistryKey session = sessions.OpenSubKey(name.ToString(), false))
+                                {
+                                    if (session == null) continue;
+                                    foreach (string valueName in WinScpPasswordValueNames)
+                                    {
+                                        uint size = 0;
+                                        uint type;
+                                        // NULL lpData: query only type/size, never retrieve password bytes.
+                                        result = Advapi32.RegQueryValueExW(session.Handle, valueName,
+                                            IntPtr.Zero, out type, null, ref size);
+                                        if (IsWinScpPasswordArtifact(result, type, size, masterPassword)) artifacts++;
+                                        if (result != 0 && result != 2) partial = true;
+                                    }
+                                }
+                            }
+                            catch (Exception) { partial = true; }
+                        }
+                    }
+                }
+            }
+            catch (Exception) { partial = true; }
+
+            if (artifacts > 0)
+            {
+                Beaprint.BadPrint($"    WinSCP: {artifacts} saved-password artifact(s) in HKCU\\{WinScpRegistryPath}\\Sessions; master password is disabled or absent.");
+                Beaprint.LinkPrint("https://winscp.net/eng/docs/security_credentials#storing_password",
+                    "Remove unneeded saved passwords or configure a strong WinSCP master password.");
+                Beaprint.GrayPrint("    Only Password, ProxyPasswordEnc and TunnelPassword value type/size metadata was inspected; no password data was read. Format, validity and OS-account reuse are unverified.");
+            }
+            if (partial || limited)
+                Beaprint.GrayPrint("    WinSCP registry scan was incomplete (access/read failure or 64-session limit); remaining saved-password exposure is unknown.");
         }
 
         void PrintUserCredsFiles()
