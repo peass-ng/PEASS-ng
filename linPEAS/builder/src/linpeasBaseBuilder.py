@@ -29,23 +29,26 @@ class LinpeasBaseBuilder:
     def build(self):
         print("[+] Building temporary linpeas_base.sh with the indicated modules...")
         
+        # Assemble once instead of copying the growing script for every fragment.
+        parts = [self.linpeas_base]
+
         # Add base code
         for base in self.base:
-            self.linpeas_base += base.sh_code.strip() + "\n\n"
+            parts.append(base.sh_code.strip() + "\n\n")
         
         # Add variables
-        self.linpeas_base += "\n\n\n# Variables\n\n"
+        parts.append("\n\n\n# Variables\n\n")
         for variable in self.variables:
             if "Checks pre-everything" in variable.sh_code:
                 a=1
-            self.linpeas_base += variable.sh_code.strip() + "\n\n"
+            parts.append(variable.sh_code.strip() + "\n\n")
         
-        self.linpeas_base += "\n\n\n# Functions\n\n"
+        parts.append("\n\n\n# Functions\n\n")
         # Add functions
         for function in self.functions:
-            self.linpeas_base += function.sh_code.strip() + "\n\n"
+            parts.append(function.sh_code.strip() + "\n\n")
 
-        self.linpeas_base += "\n\n\n# Checks\n\n"
+        parts.append("\n\n\n# Checks\n\n")
 
         section_checks = {}
         check_names = []
@@ -75,37 +78,39 @@ class LinpeasBaseBuilder:
             # Gate on both CHECKS name and (if MITRE_FILTER active) the section's MITRE IDs.
             # check_mitre_filter already returns 0 when MITRE_FILTER is empty, so no extra guard needed.
             if section_mitre_str:
-                self.linpeas_base += f"\nif echo $CHECKS | grep -q {section_info['name_check']}; then\n"
-                self.linpeas_base += f'if check_mitre_filter "{section_mitre_str}"; then\n'
+                parts.append(f"\nif echo $CHECKS | grep -q {section_info['name_check']}; then\n")
+                parts.append(f'if check_mitre_filter "{section_mitre_str}"; then\n')
                 extra_fi = True
             else:
-                self.linpeas_base += f"\nif echo $CHECKS | grep -q {section_info['name_check']}; then\n"
+                parts.append(f"\nif echo $CHECKS | grep -q {section_info['name_check']}; then\n")
                 extra_fi = False
 
             # Section title does not show MITRE IDs (too verbose); individual checks carry their own tags
-            self.linpeas_base += f'print_title "{section_name}"\n'
+            parts.append(f'print_title "{section_name}"\n')
             section_info["checks"] = sorted(section_info["checks"], key=lambda x: int(os.path.basename(x.path).split('_')[0]) if os.path.basename(x.path).split('_')[0].isdigit() else 99)
             for check in section_info["checks"]:
                 for func in check.initial_functions:
                     if not func in initial_functions:
-                        self.linpeas_base += func + "\n"
+                        parts.append(func + "\n")
                         initial_functions.add(func)
 
                 # Wrap individual check in MITRE filter if it declares technique IDs
                 if check.mitre_ids:
                     mitre_tag_str = ",".join(check.mitre_ids)
-                    self.linpeas_base += f'if check_mitre_filter "{mitre_tag_str}"; then\n'
-                    self.linpeas_base += check.sh_code.strip() + "\n\n"
-                    self.linpeas_base += "fi\n\n"
+                    parts.append(f'if check_mitre_filter "{mitre_tag_str}"; then\n')
+                    parts.append(check.sh_code.strip() + "\n\n")
+                    parts.append("fi\n\n")
                 else:
-                    self.linpeas_base += check.sh_code.strip() + "\n\n"
+                    parts.append(check.sh_code.strip() + "\n\n")
 
             if extra_fi:
-                self.linpeas_base += "fi\n"
+                parts.append("fi\n")
 
-            self.linpeas_base += f"\nfi\necho ''\necho ''\n"
-            self.linpeas_base += 'if [ "$WAIT" ]; then echo "Press enter to continue"; read "asd"; fi\n'
+            parts.append(f"\nfi\necho ''\necho ''\n")
+            parts.append('if [ "$WAIT" ]; then echo "Press enter to continue"; read "asd"; fi\n')
 
+        self.linpeas_base = "".join(parts)
+        del parts  # Release fragments before replacement and file encoding copy the script.
         self.linpeas_base = self.linpeas_base.replace(PEAS_CHECKS_MARKUP, ",".join(check_names))
 
         with open(TEMPORARY_LINPEAS_BASE_PATH, "w") as f:
