@@ -2556,6 +2556,26 @@ search:
                 search_in: 
                   - ${ROOT_FOLDER}etc
 
+  - name: Rsyslog
+    value:
+        disable:
+          - winpeas
+        config:
+          auto_check: False
+        files:
+          - name: "rsyslog.conf"
+            value:
+                type: f
+                # The consumer is live-Linux-only; exclude nested/offline copies.
+                check_extra_path: '^/etc/rsyslog(\.conf|\.d)$'
+                search_in:
+                  - ${ROOT_FOLDER}etc
+          - name: "rsyslog.d"
+            value:
+                type: d
+                search_in:
+                  - ${ROOT_FOLDER}etc
+
   - name: Logstash
     value:
         config:
