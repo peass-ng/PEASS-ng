@@ -32,6 +32,24 @@ Note that by default, in the releases pages of this repository, you will find a 
 - **linpeas.sh**: Contains all checks, but only the third party application `linux exploit suggester` is embedded. This is the default `linpeas.sh`.
 - **linpeas_small.sh**: Contains only the most *important* checks making its size smaller.
 
+## SCTP kernel attack-surface review
+
+The **Kernel Modules Information** section includes a Linux-only, read-only SCTP
+inventory for reviewing the kernel stage described in [nginx2root](https://xint.io/blog/nginx2root-remote-code-execution).
+It reports visible runtime support, `CONFIG_IP_SCTP`, module metadata, the global
+module-loading switch, and SCTP blacklist/install rules and boot parameters.
+Missing or inaccessible evidence is reported as unknown, not safe. Directory
+scans (`-f`) skip this running-kernel check.
+
+This is **unverified exposure**, not a vulnerability or container-escape verdict:
+there is no version-only finding or assumed fixed-kernel boundary. Review vendor
+kernel advisories and the existing container, namespace, capability, seccomp and
+SELinux/AppArmor output separately. Policy lines are evidence only; file
+precedence and custom install commands are not evaluated. Blacklists do not
+necessarily prevent explicit loading, and an `install sctp /bin/false` rule does
+not disable SCTP that is already loaded or built into the kernel. The check does
+not create sockets, load/unload modules, execute install rules, or write files.
+
 ## Quick Start
 Find the **latest versions of all the scripts and binaries in [the releases page](https://github.com/peass-ng/PEASS-ng/releases/latest)**.
 
