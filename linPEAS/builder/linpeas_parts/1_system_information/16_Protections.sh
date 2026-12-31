@@ -1,9 +1,10 @@
 # Title: System Information - Protections
 # ID: SY_Protections
 # Author: Carlos Polop
-# Last Update: 09-10-2026
+# Last Update: 31-12-2026
 # Description: Check for system security protections and their bypass possibilities:
 #   - AppArmor/SELinux status and profiles
+#   - Core dump pipe-handler configuration and permissions
 #   - ASLR status
 #   - Seccomp filters
 #   - NoNewPrivs for the current process tree
@@ -29,9 +30,9 @@
 #       - Capability exploitation
 #       - Protection circumvention
 # License: GNU GPL
-# Version: 1.1
+# Version: 1.2
 # Mitre: T1518.001
-# Functions Used: echo_no, echo_not_found, print_2title, print_list, warn_exec
+# Functions Used: checkCoreDumpHandlers, echo_no, echo_not_found, print_2title, print_list, warn_exec
 # Global Variables: $IAMROOT, $ROOT_FOLDER, $SEARCH_IN_FOLDER, $TIMEOUT
 # Initial Functions:
 # Generated Global Variables: $ASLR, $hypervisorflag, $detectedvirt, $unpriv_userns_clone, $perf_event_paranoid, $mmap_min_addr, $ptrace_scope, $dmesg_restrict, $kptr_restrict, $unpriv_bpf_disabled, $protected_symlinks, $protected_hardlinks, $protected_regular, $label, $sysctl_path, $sysctl_var, $zero_color, $nonzero_color, $sysctl_value, $f2b_jails, $no_new_privs_status, $cups_job_timeout, $cups_job_ids, $cups_job_id, $cups_job_doc, $cups_job_file, $cups_job_header
@@ -172,6 +173,8 @@ if [ -f "/sys/kernel/security/lockdown" ]; then
 else
     echo_not_found "/sys/kernel/security/lockdown"
 fi
+
+checkCoreDumpHandlers
 
 #-- SY) Kernel hardening config flags
 print_list "Kernel hardening flags? ........ "$NC

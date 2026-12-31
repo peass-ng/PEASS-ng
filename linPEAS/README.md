@@ -50,6 +50,30 @@ necessarily prevent explicit loading, and an `install sctp /bin/false` rule does
 not disable SCTP that is already loaded or built into the kernel. The check does
 not create sockets, load/unload modules, execute install rules, or write files.
 
+## USB/UVC and core-dump review
+
+**Kernel Modules Information** passively reviews CVE-2024-53104 using the running
+kernel release/architecture, `CONFIG_USB_VIDEO_CLASS`, loaded/built-in/installed
+`uvcvideo` evidence, and upstream branch-specific fixes. Selected Ubuntu GA and
+Debian package thresholds come from the [Ubuntu advisory](https://ubuntu.com/security/CVE-2024-53104)
+and [Debian tracker](https://security-tracker.debian.org/tracker/CVE-2024-53104).
+Package checks match the running image, not the newest installed kernel; they
+are skipped in detected containers. Other vendor backports, custom builds and
+Livepatch remain unverified. Missing driver evidence is unknown, not safe.
+Exploitation requires a malicious USB/UVC device and physical USB access; this
+is exposure triage, not a claim that a working exploit exists for the host.
+
+**Protections** reports `kernel.core_pattern` and `kernel.core_pipe_limit` and
+reviews the first pipe-handler executable and its parent directories for
+current-user writability and potentially unsafe locations. Pipe handlers are
+normal configurations, not vulnerabilities by themselves. Interpreter arguments
+and scripts need manual review; container-visible paths may differ from those
+in the host's initial mount namespace. Root-owned scans do not warn merely
+because root can write handler files. Neither check writes files, loads modules,
+opens USB devices, executes handlers or triggers crashes. Directory scans (`-f`)
+skip both live-host checks. Firmware-specific Go2 exploitation and the obsolete
+OCFS crash trigger are deliberately excluded.
+
 ## Quick Start
 Find the **latest versions of all the scripts and binaries in [the releases page](https://github.com/peass-ng/PEASS-ng/releases/latest)**.
 
