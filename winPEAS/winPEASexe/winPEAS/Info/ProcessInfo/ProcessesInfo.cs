@@ -20,7 +20,7 @@ namespace winPEAS.Info.ProcessInfo
             List<Dictionary<string, string>> f_results = new List<Dictionary<string, string>>();
             try
             {
-                var wmiQueRyStr = "SELECT ProcessId, ExecutablePath, CommandLine FROM Win32_Process";
+                var wmiQueRyStr = "SELECT ProcessId, ParentProcessId, CreationDate, ExecutablePath, CommandLine FROM Win32_Process";
                 using (var srcher = new ManagementObjectSearcher(wmiQueRyStr))
                 using (var reslts = srcher.Get())
                 {
@@ -32,6 +32,8 @@ namespace winPEAS.Info.ProcessInfo
                                     Proc = p,
                                     Pth = (string)mo["ExecutablePath"],
                                     CommLine = (string)mo["CommandLine"],
+                                    ParentId = Convert.ToString(mo["ParentProcessId"]),
+                                    Created = Convert.ToString(mo["CreationDate"]),
                                     Owner = HandlesHelper.GetProcU(p)["name"], //Needed inside the next foreach
                                 };
 
@@ -57,6 +59,8 @@ namespace winPEAS.Info.ProcessInfo
                                 {
                                     ["Name"] = itm.Proc.ProcessName,
                                     ["ProcessID"] = itm.Proc.Id.ToString(),
+                                    ["ParentProcessID"] = itm.ParentId,
+                                    ["CreationDate"] = itm.Created,
                                     ["ExecutablePath"] = itm.Pth,
                                     ["Product"] = companyName,
                                     ["Owner"] = itm.Owner == null ? "" : itm.Owner,
