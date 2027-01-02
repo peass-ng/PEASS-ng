@@ -109,7 +109,7 @@ class PRAutomationTests(unittest.TestCase):
                     steps.append(path.name)
                     options = step["with"]
                     self.assertEqual(options["provider"], "${{ vars.CHACK_PROVIDER || 'codex' }}")
-                    self.assertIn("vars.CHACK_PROVIDER == 'claude' && 'ANTHROPIC_BEST_QUALITY'", options["model_primary"])
+                    self.assertEqual(options["model_primary"], "${{ vars.CHACK_PROVIDER == 'claude' && 'ANTHROPIC_BEST_QUALITY' || 'gpt-5.6-sol' }}")
                     self.assertEqual(options["codex_access_token"], "${{ vars.CHACK_PROVIDER != 'claude' && secrets.CODEX_ACCESS_TOKEN || '' }}")
                     self.assertEqual(options["openai_api_key"], "${{ vars.CHACK_PROVIDER != 'claude' && secrets.OPENAI_API_KEY || '' }}")
                     self.assertEqual(options["claude_access_token"], "${{ vars.CHACK_PROVIDER == 'claude' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}")
