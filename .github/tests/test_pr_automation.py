@@ -110,8 +110,9 @@ class PRAutomationTests(unittest.TestCase):
                     options = step["with"]
                     self.assertEqual(options["provider"], "${{ vars.CHACK_PROVIDER || 'codex' }}")
                     self.assertIn("vars.CHACK_PROVIDER == 'claude' && 'ANTHROPIC_BEST_QUALITY'", options["model_primary"])
-                    self.assertEqual(options["codex_access_token"], "${{ secrets.CODEX_ACCESS_TOKEN }}")
-                    self.assertEqual(options["claude_access_token"], "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}")
+                    self.assertEqual(options["codex_access_token"], "${{ vars.CHACK_PROVIDER != 'claude' && secrets.CODEX_ACCESS_TOKEN || '' }}")
+                    self.assertEqual(options["openai_api_key"], "${{ vars.CHACK_PROVIDER != 'claude' && secrets.OPENAI_API_KEY || '' }}")
+                    self.assertEqual(options["claude_access_token"], "${{ vars.CHACK_PROVIDER == 'claude' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}")
                     installs = "".join(item.get("run", "") for item in job_steps)
                     self.assertIn("@openai/codex@latest @anthropic-ai/claude-code@latest", installs)
         self.assertEqual(len(steps), 3)

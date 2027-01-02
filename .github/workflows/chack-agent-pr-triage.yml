@@ -263,9 +263,9 @@ jobs:
 
             Output JSON only, following the provided schema:
             .github/chack-agent/pr-merge-schema.json
-          codex_access_token: ${{ secrets.CODEX_ACCESS_TOKEN }}
-          claude_access_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          openai_api_key: ${{ secrets.OPENAI_API_KEY }}
+          codex_access_token: ${{ vars.CHACK_PROVIDER != 'claude' && secrets.CODEX_ACCESS_TOKEN || '' }}
+          claude_access_token: ${{ vars.CHACK_PROVIDER == 'claude' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+          openai_api_key: ${{ vars.CHACK_PROVIDER != 'claude' && secrets.OPENAI_API_KEY || '' }}
 
       - name: Check PR is still open at reviewed head
         id: live_pr
