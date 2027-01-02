@@ -86,6 +86,14 @@ jobs:
             exit 0
           fi
 
+          pr_draft="$(gh pr view "$pr_number" --json isDraft --jq .isDraft)"
+          if [ "$pr_draft" = "true" ]; then
+            echo "PR #$pr_number is a draft; skipping review until it is ready."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "pr_number=$pr_number" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           author="$(gh pr view "$pr_number" --json author --jq .author.login)"
           if [ "$author" != "carlospolop" ]; then
             echo "PR author is $author; skipping."
@@ -266,10 +274,11 @@ jobs:
         run: |
           pr_state="$(gh pr view "$PR_NUMBER" --json state --jq .state)"
           current_head_sha="$(gh pr view "$PR_NUMBER" --json headRefOid --jq .headRefOid)"
-          if [ "$pr_state" = "OPEN" ] && [ "$current_head_sha" = "$REVIEWED_HEAD_SHA" ]; then
+          pr_draft="$(gh pr view "$PR_NUMBER" --json isDraft --jq .isDraft)"
+          if [ "$pr_state" = "OPEN" ] && [ "$pr_draft" = "false" ] && [ "$current_head_sha" = "$REVIEWED_HEAD_SHA" ]; then
             echo "open=true" >> "$GITHUB_OUTPUT"
           else
-            echo "PR #$PR_NUMBER is $pr_state at $current_head_sha; skipping stale review actions."
+            echo "PR #$PR_NUMBER is $pr_state (draft=$pr_draft) at $current_head_sha; skipping stale review actions."
             echo "open=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -393,6 +402,11 @@ jobs:
             echo "PR #${PR_NUMBER} is $pr_state; skipping merge."
             exit 0
           fi
+          pr_draft="$(gh pr view "$PR_NUMBER" --repo "${{ github.repository }}" --json isDraft --jq .isDraft)"
+          if [ "$pr_draft" = "true" ]; then
+            echo "PR #${PR_NUMBER} is a draft; leaving it for its author."
+            exit 0
+          fi
           current_head_sha="$(gh pr view "$PR_NUMBER" --repo "${{ github.repository }}" --json headRefOid --jq .headRefOid)"
           if [ "$current_head_sha" != "$VALIDATED_HEAD_SHA" ]; then
             echo "PR #${PR_NUMBER} changed since review; skipping merge of stale head ${VALIDATED_HEAD_SHA}."
@@ -411,6 +425,11 @@ jobs:
           pr_state="$(gh pr view "$PR_NUMBER" --repo "${{ github.repository }}" --json state --jq .state)"
           if [ "$pr_state" != "OPEN" ]; then
             echo "PR #${PR_NUMBER} closed during merge; no further action needed."
+            exit 0
+          fi
+          pr_draft="$(gh pr view "$PR_NUMBER" --repo "${{ github.repository }}" --json isDraft --jq .isDraft)"
+          if [ "$pr_draft" = "true" ]; then
+            echo "PR #${PR_NUMBER} is a draft; leaving it for its author."
             exit 0
           fi
           current_head_sha="$(gh pr view "$PR_NUMBER" --repo "${{ github.repository }}" --json headRefOid --jq .headRefOid)"

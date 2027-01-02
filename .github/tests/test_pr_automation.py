@@ -24,7 +24,10 @@ if args[:2] == ["pr", "list"]:
     print("775")
 elif args[:2] == ["pr", "view"]:
     field = args[args.index("--json") + 1]
-    print(data[field])
+    if field == "isDraft" and os.path.exists(os.environ["CALLS"] + ".draft"):
+        print("true")
+    else:
+        print(json.dumps(data[field]) if isinstance(data[field], bool) else data[field])
 elif args[:2] == ["run", "list"]:
     assert args[args.index("--workflow") + 1] == "PR-tests.yml"
     assert args[args.index("--commit") + 1] == data["headRefOid"]
@@ -38,19 +41,24 @@ elif args[0] == "api":
                ".head.sha": data["headRefOid"], ".labels[].name": ""}[field])
     else:
         assert "sha=" + data["headRefOid"] in args
+        failure = os.environ.get("MERGE_FAILURE", "")
+        if failure == "draft":
+            open(os.environ["CALLS"] + ".draft", "w").close()
+        if failure:
+            sys.exit("fixture: merge request rejected")
 else:
     sys.exit("Unexpected gh invocation: " + repr(args))
 '''
 
 
 class PRAutomationTests(unittest.TestCase):
-    def run_step(self, workflow, job, step_id=None, step_name=None, data=None, **overrides):
+    def run_step(self, workflow, job, step_id=None, step_name=None, data=None, expected_returncode=0, **overrides):
         config = yaml.safe_load((ROOT / ".github" / "workflows" / workflow).read_text())
         job_config = config["jobs"][job]
         step = next(step for step in job_config["steps"]
                     if (step_id and step.get("id") == step_id)
                     or (step_name and step.get("name") == step_name))
-        fixture = dict(state="OPEN", author="carlospolop",
+        fixture = dict(state="OPEN", isDraft=False, author="carlospolop",
                        title="autoimprover: simplify linpeas checks", body="Fixture PR",
                        baseRefName="master", headRefName="autoimprover/linpeas/123",
                        baseRefOid="b" * 40, headRefOid=HEAD)
@@ -82,7 +90,7 @@ class PRAutomationTests(unittest.TestCase):
             # Execute the actual YAML step outside any Git checkout, with no real API calls.
             result = subprocess.run(["bash", "-e", "-c", script], cwd=tmp, env=env,
                                     capture_output=True, text=True, timeout=10)
-            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.returncode, expected_returncode, result.stdout + result.stderr)
             outputs = (tmp / "outputs").read_text() if (tmp / "outputs").exists() else ""
             calls = [json.loads(line) for line in (tmp / "calls").read_text().splitlines()]
             return outputs, calls
@@ -109,6 +117,14 @@ class PRAutomationTests(unittest.TestCase):
             outputs, _ = self.gate(data=data)
             self.assertIn("should_run=false\n", outputs)
 
+    def test_draft_prs_skip_review_before_testing_or_checkout(self):
+        for source_sha in (HEAD, ""):
+            with self.subTest(source_sha=source_sha):
+                outputs, calls = self.gate(data={"isDraft": True}, SOURCE_HEAD_SHA=source_sha)
+                self.assertIn("should_run=false\n", outputs)
+                self.assertNotIn("trusted_automerge=true\n", outputs)
+                self.assertFalse(any(call[:2] == ["run", "list"] for call in calls))
+
     def test_manual_dispatch_requires_latest_successful_tests_at_current_head(self):
         outputs, calls = self.gate(SOURCE_HEAD_SHA="")
         self.assertIn("trusted_automerge=true\n", outputs)
@@ -118,7 +134,7 @@ class PRAutomationTests(unittest.TestCase):
 
     def test_live_head_check_without_checkout_skips_changed_or_closed_prs(self):
         for data, expected in (({}, "true"), ({"headRefOid": "c" * 40}, "false"),
-                               ({"state": "MERGED"}, "false")):
+                               ({"state": "MERGED"}, "false"), ({"isDraft": True}, "false")):
             outputs, _ = self.run_step("chack-agent-pr-triage.yml", "chack_agent_triage",
                                        step_id="live_pr", data=data)
             self.assertIn(f"open={expected}\n", outputs)
@@ -130,6 +146,22 @@ class PRAutomationTests(unittest.TestCase):
         _, calls = self.run_step("chack-agent-pr-triage.yml", "merge_or_comment",
                                  step_name="Merge PR when approved", data={"headRefOid": "c" * 40})
         self.assertFalse(any(call[0] == "api" for call in calls))
+
+    def test_draft_prs_are_not_merged_even_if_review_approved(self):
+        _, calls = self.run_step("chack-agent-pr-triage.yml", "merge_or_comment",
+                                 step_name="Merge PR when approved", data={"isDraft": True})
+        self.assertFalse(any(call[0] == "api" for call in calls))
+
+    def test_conversion_to_draft_during_merge_is_a_safe_noop(self):
+        _, calls = self.run_step("chack-agent-pr-triage.yml", "merge_or_comment",
+                                 step_name="Merge PR when approved", MERGE_FAILURE="draft")
+        self.assertTrue(any(call[0] == "api" for call in calls))
+
+    def test_unexplained_merge_rejection_remains_a_failure(self):
+        _, calls = self.run_step("chack-agent-pr-triage.yml", "merge_or_comment",
+                                 step_name="Merge PR when approved", MERGE_FAILURE="unchanged",
+                                 expected_returncode=1)
+        self.assertTrue(any(call[0] == "api" for call in calls))
 
     def test_failure_dispatch_branch_lookup_without_checkout(self):
         outputs, calls = self.run_step("pr-failure-chack-agent-dispatch.yml", "resolve_pr_context",
