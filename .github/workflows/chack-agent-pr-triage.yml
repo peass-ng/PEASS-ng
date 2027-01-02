@@ -201,12 +201,13 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Install Codex and opencode CLIs
+      - name: Install Codex, Claude Code and opencode CLIs
         if: ${{ steps.gate.outputs.should_run == 'true' && steps.gate.outputs.trusted_automerge != 'true' }}
         run: |
-          npm install --global @openai/codex@latest
+          npm install --global @openai/codex@latest @anthropic-ai/claude-code@latest
           npm i -g opencode-ai@1.19.5
           codex --version
+          claude --version
           opencode --version
 
       - name: Run Chack Agent
@@ -215,8 +216,9 @@ jobs:
         # Always run the latest chack-agent; never pin a commit.
         uses: carlospolop/chack-agent@master
         with:
-          provider: codex
-          model_primary: gpt-5.6-sol
+          # CHACK_PROVIDER is set by the fleet subscription controller; Codex is the default.
+          provider: ${{ vars.CHACK_PROVIDER || 'codex' }}
+          model_primary: ${{ vars.CHACK_PROVIDER == 'claude' && 'ANTHROPIC_BEST_QUALITY' || 'gpt-5.6-sol' }}
           max_turns: 125
           main_action: peass-ng-pr-traige
           sub_action: Chack-Agent PR Triage
@@ -262,6 +264,7 @@ jobs:
             Output JSON only, following the provided schema:
             .github/chack-agent/pr-merge-schema.json
           codex_access_token: ${{ secrets.CODEX_ACCESS_TOKEN }}
+          claude_access_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           openai_api_key: ${{ secrets.OPENAI_API_KEY }}
 
       - name: Check PR is still open at reviewed head
