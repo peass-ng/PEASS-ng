@@ -9,11 +9,11 @@ namespace winPEAS.Checks
 {
     internal class ProcessInfo : ISystemCheck
     {
-        public string[] MitreAttackIds { get; } = new[] { "T1057", "T1134.001" };
+        public string[] MitreAttackIds { get; } = new[] { "T1057", "T1134.001", "T1548.002", "T1218.003" };
 
         public void PrintInfo(bool isDebug)
         {
-            Beaprint.GreatPrint("Processes Information", "T1057,T1134.001");
+            Beaprint.GreatPrint("Processes Information", "T1057,T1134.001,T1548.002,T1218.003");
 
             new List<Action>
             {
@@ -27,9 +27,10 @@ namespace winPEAS.Checks
         {
             try
             {
+                List<Dictionary<string, string>> processesInfo = ProcessesInfo.GetProcInfo();
+                PrintCmstpReview(processesInfo);
                 Beaprint.MainPrint("Interesting Processes -non Microsoft-", "T1057");
                 Beaprint.LinkPrint("https://book.hacktricks.wiki/en/windows-hardening/windows-local-privilege-escalation/index.html#running-processes", "Check if any interesting processes for memory dump or if you could overwrite some binary running");
-                List<Dictionary<string, string>> processesInfo = ProcessesInfo.GetProcInfo();
 
                 foreach (Dictionary<string, string> procInfo in processesInfo)
                 {
@@ -100,6 +101,54 @@ namespace winPEAS.Checks
             catch (Exception ex)
             {
                 Beaprint.GrayPrint(ex.Message);
+            }
+        }
+
+        void PrintCmstpReview(List<Dictionary<string, string>> processes)
+        {
+            try
+            {
+                Beaprint.MainPrint("CMSTP execution review", "T1548.002,T1218.003");
+                Beaprint.LinkPrint("https://www.bitdefender.com/en-us/blog/labs/fake-xeno-roblox-discord-executor",
+                    "Java-to-CMSTP elevation attempt (exact mechanism not published)");
+                string[] roots = {
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    Environment.GetFolderPath(Environment.SpecialFolder.CommonDocuments),
+                    Path.GetTempPath()
+                };
+                CmstpProcessReview report = CmstpProcessReview.Inspect(processes, roots);
+                foreach (CmstpProcessObservation observation in report.Observations)
+                {
+                    string heading = "    cmstp(" + observation.ProcessId + "): " + observation.Path;
+                    if (observation.Reasons.Count > 0)
+                        Beaprint.BadPrint(heading + " - potential CMSTP abuse; review required");
+                    else
+                        Beaprint.NoColorPrint(heading + " - observed, not a vulnerability verdict");
+                    string command = observation.CommandLine.Length > 16384
+                        ? observation.CommandLine.Substring(0, 16384) + " [truncated]" : observation.CommandLine;
+                    Beaprint.NoColorPrint("      Command line: " + command);
+                    Beaprint.NoColorPrint("      Parent: " + observation.Parent);
+                    if (!string.IsNullOrEmpty(observation.ArgumentStatus))
+                        Beaprint.GrayPrint("      " + observation.ArgumentStatus);
+                    foreach (string reason in observation.Reasons)
+                        Beaprint.GrayPrint("      Review: " + reason);
+                    Beaprint.GrayPrint("      " + observation.Signature);
+                }
+                if (report.Observations.Count > 0)
+                {
+                    Beaprint.GrayPrint("    Current winPEAS token (not the CMSTP token): " +
+                        winPEAS.Info.UserInfo.Token.CurrentProcessToken.Read().Summary);
+                    Beaprint.InfoPrint("    Review leads only: benign installers can use CMSTP. A filtered administrator token and UAC policy affect elevation; neither these observations nor a valid signature prove a bypass.");
+                }
+                else
+                    Beaprint.GrayPrint("    No CMSTP process observed in the available snapshot (not a clean bill of health).");
+                Beaprint.GrayPrint("    Live snapshot only: inaccessible/exited processes and parents may be missing; no event-log, INF-content, child-integrity or exploit validation is performed.");
+                if (report.Truncated)
+                    Beaprint.GrayPrint("    CMSTP review truncated at the 4096-process or 8-observation limit; remaining activity is unknown.");
+            }
+            catch (Exception ex)
+            {
+                Beaprint.PrintException("CMSTP review unavailable: " + ex.Message);
             }
         }
 

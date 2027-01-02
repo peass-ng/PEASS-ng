@@ -1489,6 +1489,7 @@
     <Compile Include="Info\ProcessInfo\DefensiveProcesses.cs" />
     <Compile Include="Info\ProcessInfo\InterestingProcesses.cs" />
     <Compile Include="Info\ProcessInfo\ProcessesInfo.cs" />
+    <Compile Include="Info\ProcessInfo\CmstpProcessReview.cs" />
     <Compile Include="Info\ProcessInfo\ProcessModuleDirectoryReview.cs" />
     <Compile Include="Info\ProcessInfo\ProcessTokenExposure.cs" />
     <Compile Include="Program.cs" />

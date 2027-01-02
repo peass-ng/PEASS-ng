@@ -71,6 +71,28 @@ winpeas.exe -linpeas=http://127.0.0.1/linpeas.sh #Execute also additional linpea
 winpeas.exe -lolbas  #Execute also additional LOLBAS search check
 ```
 
+The `processinfo` checks include a read-only **CMSTP execution review**
+(`T1548.002`, `T1218.003`). It reuses the live process snapshot to highlight
+Java/shell/Office/browser parents, parent executables in the current user's
+profile or temporary directory, and INF arguments in those locations. Parent
+creation times are compared to reduce PID-reuse misattribution. Silent/automatic
+install switches are noted as context, not treated as suspicious on their own.
+Expected local System32/SysWOW64 CMSTP paths receive cached/offline Authenticode
+verification;
+other paths are not opened for signature inspection. A valid signature does not
+establish that the signer is Microsoft, and catalog-only signatures may be
+unresolved. Merely observing CMSTP does **not** report a vulnerability.
+
+The review is capped at 4096 snapshot records and 8 CMSTP observations, with
+16-KiB command-line and 16-MiB signature-image limits. It reports the current
+winPEAS token/UAC context when CMSTP is observed, not the CMSTP process's token.
+These are investigation leads, not proof of elevation or effective write access.
+Inaccessible/exited processes, other users' profile locations, relative INF
+paths, historical activity, INF contents, and child-process integrity are not
+assessed. No event logs or files are searched, and CMSTP is never executed.
+The [Bitdefender fake-Xeno report](https://www.bitdefender.com/en-us/blog/labs/fake-xeno-roblox-discord-executor)
+describes an elevation attempt but does not publish its exact CMSTP mechanism.
+
 The `domain` checks include a bounded, read-only AD CS template review. ESC3 output
 correlates published enrollment-agent and on-behalf-of templates with matching
 Enroll ACEs for the current token. These are candidate paths, not proof of

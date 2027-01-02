@@ -150,6 +150,7 @@
     <Compile Include="UnconstrainedDelegationInventoryTests.cs" />
     <Compile Include="AdLogonScriptReferenceTests.cs" />
     <Compile Include="PrivilegedScheduledTaskTests.cs" />
+    <Compile Include="CmstpProcessReviewTests.cs" />
     <Compile Include="ProcessModuleDirectoryReviewTests.cs" />
     <Compile Include="PrivilegedWmiEventConsumerTests.cs" />
     <Compile Include="RegistryHiveExposureTests.cs" />
