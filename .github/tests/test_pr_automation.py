@@ -98,6 +98,25 @@ class PRAutomationTests(unittest.TestCase):
     def gate(self, **kwargs):
         return self.run_step("chack-agent-pr-triage.yml", "chack_agent_triage", step_id="gate", **kwargs)
 
+    def test_chack_agent_steps_follow_the_selected_provider(self):
+        steps = []
+        for path in (ROOT / ".github/workflows").glob("*.yml"):
+            for job in yaml.safe_load(path.read_text())["jobs"].values():
+                job_steps = job.get("steps", [])
+                for step in job_steps:
+                    if "/chack-agent@" not in step.get("uses", ""):
+                        continue
+                    steps.append(path.name)
+                    options = step["with"]
+                    self.assertEqual(options["provider"], "${{ vars.CHACK_PROVIDER || 'codex' }}")
+                    self.assertEqual(options["model_primary"], "${{ vars.CHACK_PROVIDER == 'claude' && 'ANTHROPIC_BEST_QUALITY' || 'gpt-5.6-sol' }}")
+                    self.assertEqual(options["codex_access_token"], "${{ vars.CHACK_PROVIDER != 'claude' && secrets.CODEX_ACCESS_TOKEN || '' }}")
+                    self.assertEqual(options["openai_api_key"], "${{ vars.CHACK_PROVIDER != 'claude' && secrets.OPENAI_API_KEY || '' }}")
+                    self.assertEqual(options["claude_access_token"], "${{ vars.CHACK_PROVIDER == 'claude' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}")
+                    installs = "".join(item.get("run", "") for item in job_steps)
+                    self.assertIn("@openai/codex@latest @anthropic-ai/claude-code@latest", installs)
+        self.assertEqual(len(steps), 3)
+
     def test_passing_autoimprovers_are_trusted_without_checkout(self):
         for platform in ("linpeas", "winpeas"):
             with self.subTest(platform=platform):

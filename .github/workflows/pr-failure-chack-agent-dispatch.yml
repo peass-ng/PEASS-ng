@@ -180,11 +180,12 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Install Codex and opencode CLIs
+      - name: Install Codex, Claude Code and opencode CLIs
         run: |
-          npm install --global @openai/codex@latest
+          npm install --global @openai/codex@latest @anthropic-ai/claude-code@latest
           npm i -g opencode-ai@1.19.5
           codex --version
+          claude --version
           opencode --version
 
       - name: Run Chack Agent
@@ -192,8 +193,9 @@ jobs:
         # Always run the latest chack-agent; never pin a commit.
         uses: carlospolop/chack-agent@master
         with:
-          provider: codex
-          model_primary: gpt-5.6-sol
+          # CHACK_PROVIDER is set by the fleet subscription controller; Codex is the default.
+          provider: ${{ vars.CHACK_PROVIDER || 'codex' }}
+          model_primary: ${{ vars.CHACK_PROVIDER == 'claude' && 'ANTHROPIC_BEST_QUALITY' || 'gpt-5.6-sol' }}
           main_action: peass-ng-pr-failure
           max_turns: 125
           sub_action: PR Failure Chack-Agent Dispatch
@@ -209,8 +211,9 @@ jobs:
           tools_config_json: "{\"exec_enabled\": true}"
           session_config_json: "{\"long_term_memory_enabled\": false}"
           agent_config_json: "{\"self_critique_enabled\": false, \"require_task_steps_manager_init_first\": true}"
-          codex_access_token: ${{ secrets.CODEX_ACCESS_TOKEN }}
-          openai_api_key: ${{ secrets.OPENAI_API_KEY }}
+          codex_access_token: ${{ vars.CHACK_PROVIDER != 'claude' && secrets.CODEX_ACCESS_TOKEN || '' }}
+          claude_access_token: ${{ vars.CHACK_PROVIDER == 'claude' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+          openai_api_key: ${{ vars.CHACK_PROVIDER != 'claude' && secrets.OPENAI_API_KEY || '' }}
 
       - name: Commit and push if changed
         id: push_fix
