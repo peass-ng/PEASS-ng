@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using winPEAS.Helpers;
@@ -322,10 +323,77 @@ namespace winPEAS.Checks
         {
             // Keep the existing two-regex behavior: the initial IsMatch is bounded,
             // while Matches retains its established options and timeout behavior.
-            string pattern = regex.Trim();
+            string pattern = NormalizeRegexPattern(regex.Trim());
             RegexOptions options = caseInsensitive ? RegexOptions.IgnoreCase : RegexOptions.None;
             matchRegex = new Regex(pattern, options, TimeSpan.FromSeconds(120));
             captureRegex = new Regex(pattern, options);
+        }
+
+        private static string NormalizeRegexPattern(string pattern)
+        {
+            if (pattern.IndexOf("(?P", StringComparison.Ordinal) < 0)
+            {
+                return pattern;
+            }
+
+            var normalized = new StringBuilder(pattern.Length);
+            bool inCharacterClass = false;
+            bool characterClassStart = false;
+            for (int i = 0; i < pattern.Length; i++)
+            {
+                char current = pattern[i];
+                if (current == '\\' && i + 1 < pattern.Length)
+                {
+                    normalized.Append(current).Append(pattern[i + 1]);
+                    i++;
+                    characterClassStart = false;
+                    continue;
+                }
+                if (inCharacterClass)
+                {
+                    normalized.Append(current);
+                    if (current == ']' && !characterClassStart)
+                    {
+                        inCharacterClass = false;
+                    }
+                    else if (current != '^' || !characterClassStart)
+                    {
+                        characterClassStart = false;
+                    }
+                    continue;
+                }
+                if (current == '[')
+                {
+                    inCharacterClass = true;
+                    characterClassStart = true;
+                    normalized.Append(current);
+                    continue;
+                }
+                if (current == '(' && i + 3 < pattern.Length &&
+                    pattern[i + 1] == '?' && pattern[i + 2] == 'P')
+                {
+                    if (pattern[i + 3] == '<')
+                    {
+                        normalized.Append("(?<");
+                        i += 3;
+                        continue;
+                    }
+                    if (pattern[i + 3] == '=')
+                    {
+                        int closeIndex = pattern.IndexOf(')', i + 4);
+                        if (closeIndex > i + 4)
+                        {
+                            normalized.Append("\\k<")
+                                .Append(pattern, i + 4, closeIndex - i - 4)
+                                .Append('>');
+                            i = closeIndex;
+                            continue;
+                        }
+                    }
+                }
+                normalized.Append(current);
+            }
+            return normalized.ToString();
         }
 
         internal static List<string> SearchContent(string text, string regex,
