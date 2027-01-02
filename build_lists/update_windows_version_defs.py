@@ -535,7 +535,21 @@ def extract_exploit_ids_from_feed(payload: bytes, *, year: int) -> set[str]:
 def fetch_nvd_year(year: int, *, timeout: int, retries: int) -> set[str]:
     url = NVD_FEED_URL_TEMPLATE.format(year=year)
     logging.debug("Downloading NVD feed for %d", year)
-    payload = download_bytes(url, timeout=timeout, retries=retries)
+    try:
+        payload = download_bytes(url, timeout=timeout, retries=retries)
+    except RuntimeError as exc:
+        # NVD may not publish the new annual feed immediately on January 1.
+        # Only that year's 404 is expected; historical feeds and other errors
+        # must still fail rather than silently produce incomplete definitions.
+        cause = exc.__cause__
+        if (
+            year == datetime.now(timezone.utc).year
+            and isinstance(cause, HTTPError)
+            and cause.code == 404
+        ):
+            logging.warning("NVD feed for the current year %d is not published yet", year)
+            return set()
+        raise
     return extract_exploit_ids_from_feed(payload, year=year)
 
 

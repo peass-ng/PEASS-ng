@@ -1,4 +1,9 @@
 import unittest
+from datetime import datetime, timezone
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+import build_lists.update_windows_version_defs as updater
 
 from build_lists.update_windows_version_defs import (
     RawEntry,
@@ -6,6 +11,74 @@ from build_lists.update_windows_version_defs import (
     build_definitions,
 )
 from build_lists.validate_windows_version_defs import validate_entry
+
+
+class NvdFeedAvailabilityTests(unittest.TestCase):
+    def setUp(self):
+        clock = patch.object(updater, "datetime")
+        self.clock = clock.start()
+        self.addCleanup(clock.stop)
+        self.clock.now.return_value = datetime(2027, 1, 1, tzinfo=timezone.utc)
+
+    @staticmethod
+    def download_error(year, status):
+        error = RuntimeError("Feed download failed")
+        error.__cause__ = HTTPError(
+            updater.NVD_FEED_URL_TEMPLATE.format(year=year), status, "HTTP error", {}, None
+        )
+        return error
+
+    def test_unpublished_current_year_does_not_discard_previous_feeds(self):
+        missing = self.download_error(2027, 404)
+
+        def download(url, **kwargs):
+            if "2027" in url:
+                raise missing
+            return b"published feed"
+
+        with patch.object(updater, "download_bytes", side_effect=download), patch.object(
+            updater, "extract_exploit_ids_from_feed", return_value={"CVE-2026-1234"}
+        ) as extract, self.assertLogs(level="WARNING") as logs:
+            result = updater.load_nvd_exploit_ids(
+                start_year=2026, end_year=2027, timeout=1, retries=1, max_workers=2
+            )
+        self.assertEqual(result, {"CVE-2026-1234"})
+        extract.assert_called_once_with(b"published feed", year=2026)
+        self.assertIn("not published yet", " ".join(logs.output))
+
+    def test_missing_historical_and_future_feeds_still_fail(self):
+        for year in (2026, 2028):
+            with self.subTest(year=year):
+                error = self.download_error(year, 404)
+                with patch.object(updater, "download_bytes", side_effect=error):
+                    with self.assertRaises(RuntimeError) as raised:
+                        updater.fetch_nvd_year(year, timeout=1, retries=1)
+                self.assertIs(raised.exception, error)
+
+    def test_other_current_year_download_errors_still_fail(self):
+        errors = [self.download_error(2027, status) for status in (403, 429, 500, 503)]
+        errors.append(RuntimeError("Connection timed out"))
+        for error in errors:
+            with self.subTest(error=error.__cause__):
+                with patch.object(updater, "download_bytes", side_effect=error):
+                    with self.assertRaises(RuntimeError) as raised:
+                        updater.fetch_nvd_year(2027, timeout=1, retries=1)
+                self.assertIs(raised.exception, error)
+
+    def test_published_current_year_is_parsed_normally(self):
+        with patch.object(updater, "download_bytes", return_value=b"published feed"), patch.object(
+            updater, "extract_exploit_ids_from_feed", return_value={"CVE-2027-1234"}
+        ) as extract:
+            result = updater.fetch_nvd_year(2027, timeout=1, retries=1)
+        self.assertEqual(result, {"CVE-2027-1234"})
+        extract.assert_called_once_with(b"published feed", year=2027)
+
+    def test_real_downloader_preserves_http_error_cause(self):
+        error = HTTPError("https://example.invalid/feed", 404, "Not Found", {}, None)
+        with patch.object(updater, "urlopen", side_effect=error):
+            with self.assertRaises(RuntimeError) as raised:
+                updater.download_bytes("https://example.invalid/feed", timeout=1, retries=1)
+        self.assertIs(raised.exception.__cause__, error)
 
 
 class WindowsVersionDefinitionsTests(unittest.TestCase):
